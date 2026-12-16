@@ -18,9 +18,9 @@ import sys
 import tempfile
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 SERVICE = "workbuddy-exec"
 
 
@@ -63,6 +63,7 @@ if MAX_TIMEOUT < DEFAULT_TIMEOUT:
     MAX_TIMEOUT = DEFAULT_TIMEOUT
 MAX_OUTPUT = _env_int("WB_MAX_OUTPUT", 262144)
 MAX_BODY = _env_int("WB_MAX_BODY", 1024 * 1024)
+MAX_UPLOAD = _env_int("WB_MAX_UPLOAD", 64 * 1024 * 1024)
 TOKEN = os.environ.get("WB_EXEC_TOKEN", "")
 SHELL_BIN = _find_shell()
 PROCESS_START = time.monotonic()
@@ -111,6 +112,25 @@ def _resolve_cwd(requested):
     if not os.path.isdir(path):
         raise ApiError(400, "'cwd' does not exist or is not a directory: %s" % path)
     return path
+
+
+def _resolve_path(requested):
+    if not isinstance(requested, str) or not requested:
+        raise ApiError(400, "'path' must be a non-empty string")
+    if "\x00" in requested:
+        raise ApiError(400, "'path' must not contain NUL bytes")
+    path = os.path.expanduser(requested)
+    if not os.path.isabs(path):
+        path = os.path.join(DEFAULT_CWD, path)
+    return os.path.abspath(path)
+
+
+def _query_path(query):
+    params = parse_qs(query, keep_blank_values=True)
+    values = params.get("path")
+    if not values or not values[0].strip():
+        raise ApiError(400, "'path' query parameter is required")
+    return _resolve_path(values[0])
 
 
 def _run_command(cmd, cwd, timeout, env_extra):
@@ -189,7 +209,8 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
 
     def do_GET(self):
-        path = urlsplit(self.path).path.rstrip("/") or "/"
+        parts = urlsplit(self.path)
+        path = parts.path.rstrip("/") or "/"
         if path == "/":
             self._send_json(
                 200,
@@ -199,6 +220,8 @@ class Handler(BaseHTTPRequestHandler):
                     "version": VERSION,
                     "message": 'POST /__exec with JSON {"cmd": "..."} to run a command.',
                     "exec": "/__exec",
+                    "upload": "/__upload?path=<remote>",
+                    "download": "/__download?path=<remote>",
                     "health": "/healthz",
                 },
             )
@@ -213,34 +236,140 @@ class Handler(BaseHTTPRequestHandler):
                     "default_cwd": DEFAULT_CWD,
                     "max_timeout_s": MAX_TIMEOUT,
                     "max_output_bytes": MAX_OUTPUT,
+                    "max_upload_bytes": MAX_UPLOAD,
                 },
             )
+        elif path in ("/__download", "/download"):
+            try:
+                self._check_token()
+                self._handle_download(parts.query)
+            except ApiError as exc:
+                self._send_json(exc.status, {"ok": False, "error": str(exc)})
+            except Exception:
+                LOG.exception("unexpected error while handling download")
+                self._send_json(500, {"ok": False, "error": "internal server error"})
         else:
             self._send_json(404, {"ok": False, "error": "not found"})
 
     do_HEAD = do_GET
 
     def do_POST(self):
-        path = urlsplit(self.path).path.rstrip("/") or "/"
-        if path not in ("/__exec", "/exec"):
-            self._send_json(404, {"ok": False, "error": "not found; POST /__exec"})
-            return
+        parts = urlsplit(self.path)
+        path = parts.path.rstrip("/") or "/"
         try:
-            result = self._handle_exec()
+            if path in ("/__exec", "/exec"):
+                result = self._handle_exec()
+            elif path in ("/__upload", "/upload"):
+                result = self._handle_upload(parts.query)
+            else:
+                self._send_json(
+                    404,
+                    {"ok": False, "error": "not found; POST /__exec or /__upload"},
+                )
+                return
         except ApiError as exc:
             self._send_json(exc.status, {"ok": False, "error": str(exc)})
         except Exception:
-            LOG.exception("unexpected error while handling /__exec")
+            LOG.exception("unexpected error while handling %s", path)
             self._send_json(500, {"ok": False, "error": "internal server error"})
         else:
             self._send_json(200, result)
-
-    def _handle_exec(self):
+    def _check_token(self):
         if TOKEN:
             provided = self.headers.get("X-Exec-Token", "").encode("utf-8")
             if not hmac.compare_digest(provided, TOKEN.encode("utf-8")):
                 raise ApiError(401, "missing or invalid X-Exec-Token")
 
+    def _handle_download(self, query):
+        path = _query_path(query)
+        if not os.path.exists(path):
+            raise ApiError(404, "file not found: %s" % path)
+        if not os.path.isfile(path):
+            raise ApiError(400, "not a regular file: %s" % path)
+        size = os.path.getsize(path)
+        name = os.path.basename(path) or "download"
+        ascii_name = "".join(
+            ch if 32 <= ord(ch) < 127 and ch not in '"\\' else "_" for ch in name
+        )
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(size))
+        self.send_header(
+            "Content-Disposition",
+            "attachment; filename=\"%s\"; filename*=UTF-8''%s"
+            % (ascii_name, quote(name)),
+        )
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        if self.command == "HEAD":
+            return
+        try:
+            with open(path, "rb") as f:
+                while True:
+                    chunk = f.read(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _handle_upload(self, query):
+        self._check_token()
+        path = _query_path(query)
+        if os.path.isdir(path):
+            raise ApiError(400, "destination is a directory: %s" % path)
+        raw_len = self.headers.get("Content-Length")
+        if raw_len is None:
+            raise ApiError(411, "Content-Length required")
+        try:
+            length = int(raw_len)
+        except ValueError:
+            raise ApiError(400, "invalid Content-Length")
+        if length < 0:
+            raise ApiError(400, "invalid Content-Length")
+        if length > MAX_UPLOAD:
+            raise ApiError(413, "upload too large (max %d bytes)" % MAX_UPLOAD)
+        parent = os.path.dirname(path) or "."
+        try:
+            os.makedirs(parent, exist_ok=True)
+        except OSError as exc:
+            raise ApiError(400, "cannot create parent directory: %s" % exc)
+        started = time.monotonic()
+        tmp_path = None
+        try:
+            fd, tmp_path = tempfile.mkstemp(prefix=".wbupload.", dir=parent)
+            with os.fdopen(fd, "wb") as f:
+                remaining = length
+                while remaining > 0:
+                    chunk = self.rfile.read(min(65536, remaining))
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    remaining -= len(chunk)
+            if remaining != 0:
+                raise ApiError(
+                    400, "request body truncated (%d bytes missing)" % remaining
+                )
+            os.replace(tmp_path, path)
+            tmp_path = None
+        finally:
+            if tmp_path:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+        return {
+            "ok": True,
+            "path": path,
+            "size": length,
+            "duration_ms": int((time.monotonic() - started) * 1000),
+        }
+
+    def _handle_exec(self):
+        self._check_token()
         raw_len = self.headers.get("Content-Length")
         if raw_len is None:
             raise ApiError(411, "Content-Length required")

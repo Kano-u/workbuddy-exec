@@ -72,9 +72,32 @@ python client/wbexec.py --url "$LINK" --cwd /workspace --timeout 60 --json -- "l
 
 # 环境变量
 python client/wbexec.py --url "$LINK" --env FOO=bar -- 'echo "$FOO"'
+# 上传 / 下载文件
+python client/wbexec.py --url "$LINK" --upload ./local.bin --remote /workspace/local.bin
+python client/wbexec.py --url "$LINK" --download /workspace/local.bin --output ./local.bin
 ```
 
 客户端会自动先打开分享链接获取 Cookie，再调用 `/__exec`，并返回远程退出码。
+## 文件上传与下载
+
+服务端也提供原生文件接口（与 `/__exec` 共用分享链接 Cookie 鉴权）：
+
+```bash
+# 上传：请求体为文件原始字节
+curl -sS -b /tmp/wbexec.cookies -H 'Content-Type: application/octet-stream' \
+  --data-binary @local.bin \
+  "$BASE/__upload?path=/workspace/local.bin"
+
+# 下载：响应体为文件原始字节
+curl -sS -b /tmp/wbexec.cookies -o local.bin \
+  "$BASE/__download?path=/workspace/local.bin"
+```
+
+- `path` 为 URL 查询参数，含空格等字符时需 URL 编码；相对路径基于默认工作目录 `/workspace`。
+- `/__upload` 会自动创建父目录，单文件上限默认 64 MiB（服务端 `WB_MAX_UPLOAD` 可调）。
+- 若服务端设置了 `WB_EXEC_TOKEN`，两个接口同样需要请求头 `X-Exec-Token: <token>`。
+- 旧版服务端没有这两个接口时，`client/wbexec.py` 的 `--upload/--download` 和 `test_console.py` 的 `:put/:get` 会回退到基于 `/__exec` 的 base64 分块传输（较慢）。
+
 
 ## 注意
 

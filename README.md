@@ -56,6 +56,8 @@ curl -sS -b /tmp/wb.cookies -H 'Content-Type: application/json' \
 python client/wbexec.py --url "$LINK" -- "uname -a && ls -la /workspace"
 python client/wbexec.py --url "$LINK" --cwd /workspace --timeout 60 --json -- "ls -la"
 python client/wbexec.py --url "$LINK" --env FOO=bar -- 'echo "$FOO"'
+python client/wbexec.py --url "$LINK" --upload ./local.bin --remote /workspace/local.bin
+python client/wbexec.py --url "$LINK" --download /workspace/local.bin --output ./local.bin
 ```
 
 退出码等于远程命令的退出码；`--json` 输出完整响应 JSON。也可以用环境变量 `WB_SHARE_URL` 代替 `--url`。
@@ -101,6 +103,34 @@ python client/wbexec.py --url "$LINK" --env FOO=bar -- 'echo "$FOO"'
 
 错误请求返回 4xx 和 `{"ok": false, "error": "..."}`；超时返回 `timed_out: true`、`exit_code: 124`；每路输出默认最多返回 256 KiB。
 
+### `POST /__upload`（别名 `POST /upload`）
+
+上传单个文件。请求体是文件的原始字节（`Content-Type: application/octet-stream`），远程路径通过查询参数 `path` 指定：
+
+```bash
+curl -sS -b /tmp/wb.cookies -H 'Content-Type: application/octet-stream' \
+  --data-binary @local.bin \
+  "$BASE/__upload?path=/workspace/local.bin"
+```
+
+- `path`：必填；相对路径基于默认工作目录解析；父目录不存在会自动创建。
+- 请求必须带 `Content-Length`；超过 `WB_MAX_UPLOAD`（默认 64 MiB）返回 413。
+- 先写入同目录临时文件，完成后原子替换，失败不会破坏目标文件。
+- 响应：`{"ok": true, "path": "...", "size": 123, "duration_ms": 5}`。
+
+### `GET /__download`（别名 `GET /download`）
+
+下载单个文件，响应体是文件原始字节：
+
+```bash
+curl -sS -b /tmp/wb.cookies -o local.bin \
+  "$BASE/__download?path=/workspace/local.bin"
+```
+
+- `path`：必填；相对路径基于默认工作目录解析。
+- 支持 `HEAD`（返回 `Content-Length`）；响应带 `Content-Disposition` 和 `Content-Length`。
+- 响应体也支持 `WB_EXEC_TOKEN` 鉴权（请求头 `X-Exec-Token`）。
+
 ## 配置
 
 通过环境变量调整，`deploy.sh` 会把这些变量传给 `server.py`：
@@ -114,6 +144,7 @@ python client/wbexec.py --url "$LINK" --env FOO=bar -- 'echo "$FOO"'
 | `WB_MAX_TIMEOUT` | `600` | 允许的最大超时（秒） |
 | `WB_MAX_OUTPUT` | `262144` | 每路 stdout/stderr 最大返回字节数 |
 | `WB_MAX_BODY` | `1048576` | 请求体最大字节数 |
+| `WB_MAX_UPLOAD` | `67108864` | `/__upload` 单文件最大字节数（默认 64 MiB） |
 | `WB_EXEC_TOKEN` | 空 | 可选；非空时要求请求头 `X-Exec-Token` |
 | `WB_STATE_DIR` | `./.state` | PID/日志目录 |
 | `WB_KILL_PORT` | `0` | 设为 `1` 时强制杀掉占用端口的未知进程 |

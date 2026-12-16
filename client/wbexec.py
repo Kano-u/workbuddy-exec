@@ -46,6 +46,50 @@ def _post_json(opener, url, payload, timeout, token=None):
         return json.loads(resp.read().decode("utf-8"))
 
 
+def _upload_file(opener, origin, local, remote, timeout, token):
+    with open(local, "rb") as f:
+        data = f.read()
+    url = origin + "/__upload?path=" + urllib.parse.quote(remote, safe="")
+    headers = {
+        "Content-Type": "application/octet-stream",
+        "Accept": "application/json",
+        "User-Agent": "wbexec/0.1",
+        "Content-Length": str(len(data)),
+    }
+    if token:
+        headers["X-Exec-Token"] = token
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    with opener.open(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _download_file(opener, origin, remote, local, timeout, token):
+    url = origin + "/__download?path=" + urllib.parse.quote(remote, safe="")
+    headers = {"User-Agent": "wbexec/0.1"}
+    if token:
+        headers["X-Exec-Token"] = token
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    tmp = local + ".part"
+    parent = os.path.dirname(os.path.abspath(local))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    try:
+        with opener.open(req, timeout=timeout) as resp, open(tmp, "wb") as f:
+            while True:
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                f.write(chunk)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    os.replace(tmp, local)
+    return os.path.getsize(local)
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -81,6 +125,14 @@ def main(argv=None):
         help="optional X-Exec-Token (default: $WB_EXEC_TOKEN)",
     )
     parser.add_argument("--json", action="store_true", help="print raw JSON response")
+    parser.add_argument("--upload", metavar="LOCAL", help="upload a local file")
+    parser.add_argument(
+        "--remote", metavar="PATH", help="remote path for --upload/--download"
+    )
+    parser.add_argument("--download", metavar="REMOTE", help="download a remote file")
+    parser.add_argument(
+        "--output", metavar="LOCAL", help="local output path for --download"
+    )
     parser.add_argument(
         "command",
         nargs=argparse.REMAINDER,
@@ -97,7 +149,12 @@ def main(argv=None):
     if cmd_args and cmd_args[0] == "--":
         cmd_args = cmd_args[1:]
     command = " ".join(cmd_args).strip()
-    if not command:
+    if args.upload and args.download:
+        parser.error("--upload and --download cannot be combined")
+    if args.upload or args.download:
+        if command:
+            parser.error("a command cannot be combined with --upload/--download")
+    elif not command:
         parser.error("a command is required after --")
 
     env_extra = {}
@@ -136,6 +193,67 @@ def main(argv=None):
     except Exception as exc:
         print("wbexec: opening share link failed: %s" % exc, file=sys.stderr)
         return 1
+
+    if args.upload:
+        remote = args.remote or os.path.basename(args.upload)
+        try:
+            result = _upload_file(
+                opener,
+                origin,
+                args.upload,
+                remote,
+                timeout=args.timeout + 15,
+                token=args.token,
+            )
+        except urllib.error.HTTPError as exc:
+            body = _decode_body(exc.read(8192))
+            try:
+                message = json.loads(body).get("error", body)
+            except Exception:
+                message = body[:500]
+            print("wbexec: HTTP %s: %s" % (exc.code, message), file=sys.stderr)
+            return 1
+        except Exception as exc:
+            print("wbexec: upload failed: %s" % exc, file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        else:
+            print("uploaded %s bytes -> %s" % (result.get("size"), result.get("path")))
+        return 0
+
+    if args.download:
+        remote = args.remote or args.download
+        local = args.output or os.path.basename(remote.rstrip("/")) or "download"
+        try:
+            size = _download_file(
+                opener,
+                origin,
+                remote,
+                local,
+                timeout=args.timeout + 15,
+                token=args.token,
+            )
+        except urllib.error.HTTPError as exc:
+            body = _decode_body(exc.read(8192))
+            try:
+                message = json.loads(body).get("error", body)
+            except Exception:
+                message = body[:500]
+            print("wbexec: HTTP %s: %s" % (exc.code, message), file=sys.stderr)
+            return 1
+        except Exception as exc:
+            print("wbexec: download failed: %s" % exc, file=sys.stderr)
+            return 1
+        if args.json:
+            print(
+                json.dumps(
+                    {"ok": True, "path": local, "size": size}, ensure_ascii=False
+                )
+            )
+        else:
+            print("downloaded %d bytes -> %s" % (size, local))
+        return 0
 
     payload = {"cmd": command, "timeout": args.timeout}
     if args.cwd:
