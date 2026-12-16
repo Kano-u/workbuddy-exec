@@ -1,0 +1,12 @@
+name = "wb2api-worker"
+main = "src/index.js"
+compatibility_date = "2026-12-16"
+workers_dev = true
+
+routes = [
+  { pattern = "<YOUR_DOMAIN>", custom_domain = true }
+]
+[vars]
+UPSTREAM = "<YOUR_SANDBOX_HOST>"
+SHARE_CODE = "<YOUR_SHARE_CODE>"
+CLIENT_KEY = "<YOUR_API_KEY>"
