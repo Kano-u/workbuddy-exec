@@ -1,6 +1,6 @@
 ---
 name: workbuddy2api-deploy
-description: 在 WorkBuddy 云端沙箱里部署/重部署 workbuddy2api-panel（misakano7545/workbuddy2api-panel），导入本地 config.json/auths/data，并用 workbuddy-exec 代理把面板和 /v1 网关暴露到 WorkBuddy 分享链接的 3000 端口。当用户要求部署、恢复、迁移、更新 WorkBuddy2API 网关，或分享链接出现 502/401/面板打不开时使用。
+description: 在 WorkBuddy 云端沙箱里部署/重部署 workbuddy2api-panel（misakano7545/workbuddy2api-panel），导入本地 config.json/auths/data，并用 workbuddy-exec 代理把面板、/v1 网关和同端口的 NextTodo 服务暴露到 WorkBuddy 分享链接的 3000 端口。当用户要求部署、恢复、迁移、更新 WorkBuddy2API 网关、分享链接出现 502/401/面板打不开，或需要调整 combined_server 转发与自动启动 NextTodo 时使用。
 ---
 
 # 部署 WorkBuddy2API 到 WorkBuddy 沙箱
@@ -13,7 +13,7 @@ description: 在 WorkBuddy 云端沙箱里部署/重部署 workbuddy2api-panel�
 - workbuddy-exec 控制接口 `/__exec`、`/__upload`、`/__download`、`/healthz`
 
 本 skill 目录自带：
-- `assets/combined_server.py`：合并版 3000 端口服务（workbuddy-exec + 反向代理到 7863）
+- `assets/combined_server.py`：合并版 3000 端口服务（workbuddy-exec + 反向代理：`/panel*`、`/v1*` 到 7863，其余到 NextTodo 8080，并自动拉起 NextTodo）；NextTodo 部署细节见 `.agents/skills/nexttodo-deploy/SKILL.md`
 - `scripts/restart-3000.sh`：安全重启远端 3000 端口服务（不使用 `pkill -f`）
 
 ## 输入

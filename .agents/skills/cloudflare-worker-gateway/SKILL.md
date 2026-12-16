@@ -1,6 +1,6 @@
 ---
 name: cloudflare-worker-gateway
-description: 用 Cloudflare Worker 把上游 API/网关暴露成公网 HTTPS 入口：自动注入上游凭据（如 WorkBuddy 的 X-Share-Code）、校验客户端 API Key、透传 SSE 流式响应，并通过 Cloudflare 账号内自定义域名解决 workers.dev 在国内被 DNS 污染的问题。当需要部署、更新、排查 Cloudflare Worker 代理/网关、手机端只填链接和 API Key、wrangler 登录或自定义域名问题时使用。
+description: 用 Cloudflare Worker 把上游 API/网关暴露成公网 HTTPS 入口：自动注入上游凭据（如 WorkBuddy 的 X-Share-Code）、校验客户端 API Key、透传 SSE 流式响应与 WebSocket，并通过 Cloudflare 账号内自定义域名解决 workers.dev 在国内被 DNS 污染的问题。当需要部署、更新、排查 Cloudflare Worker 代理/网关、手机端只填链接和 API Key、wrangler 登录或自定义域名问题时使用。也覆盖 Worker 同时代理 NextTodo 网页/MCP 的 Cookie→X-NextTodo-Authorization、X-NextTodo-Host、/api/v1/sync WebSocket 转发。
 ---
 
 # Cloudflare Worker 网关代理
@@ -10,7 +10,7 @@ description: 用 Cloudflare Worker 把上游 API/网关暴露成公网 HTTPS 入
 
 本 skill 自带可直接部署的模板：
 - `wrangler.toml`：Worker 名称、自定义域名、上游地址、分享码、客户端 Key
-- `src/index.js`：代理逻辑（鉴权、注入 `X-Share-Code`、SSE 流式透传、CORS、302 面板跳转）
+- `src/index.js`：代理逻辑（鉴权、注入 `X-Share-Code`、SSE 流式透传、WebSocket 双向转发、CORS、302 面板跳转、NextTodo Cookie/Authorization 转换与 `X-NextTodo-Host`）
 
 ## 当前部署（2026-12-16）
 
@@ -21,6 +21,8 @@ description: 用 Cloudflare Worker 把上游 API/网关暴露成公网 HTTPS 入
 | 自定义域名（国内可用，推荐） | `https://<YOUR_DOMAIN>` |
 | 手机 Base URL | `https://<YOUR_DOMAIN>/v1`（若客户端会自动补 `/v1`，填 `https://<YOUR_DOMAIN>`） |
 | 手机 API Key | `<YOUR_API_KEY>` |
+| NextTodo 网页 / MCP | `https://<YOUR_DOMAIN>/`、`https://<YOUR_DOMAIN>/mcp`（不校验 CLIENT_KEY，使用 NextTodo API token） |
+| 本地部署值（含 NextTodo） | `.state/cloudflare-local.md`、`.state/nexttodo-local.md` |
 | workers.dev（国内不可直连） | `https://wb2api-worker.<YOUR_SUBDOMAIN>.workers.dev` |
 | 上游 | `https://<YOUR_SANDBOX_HOST>` |
 | 分享码 | `<YOUR_SHARE_CODE>` |
@@ -37,14 +39,19 @@ description: 用 Cloudflare Worker 把上游 API/网关暴露成公网 HTTPS 入
 `src/index.js` 的请求流程：
 
 1. `OPTIONS` 请求返回 `204` + CORS 响应头。
-2. 路径以 `/v1` 或 `/mcp` 开头时校验客户端 Key：
+2. 路径以 `/v1` 开头时校验客户端 Key（`/mcp` 不校验，交给 NextTodo API token）：
    - 依次读取 `Authorization: Bearer ...`、`x-api-key`、`api-key`
    - 必须严格等于 `env.CLIENT_KEY`，否则返回 `401 {"error":{"message":"invalid api key","type":"worker_auth_error"}}`
 3. `/` 和 `/panel` 返回 `302` 到 `/panel/`，避免相对资源 `app.js`/`theme.js` 在根路径 404。
-4. 其余请求转发到 `env.UPSTREAM`，复制请求头并强制设置 `X-Share-Code: env.SHARE_CODE`（删除 `host`）。
-5. 非 `GET/HEAD` 请求直接透传 `request.body`。
-6. 响应直接使用 `new Response(resp.body, ...)` 返回，保证 SSE 流式聊天不被缓冲；同时把上游 `Location` 重写为 Worker 域名并补 CORS 头。
-7. 上游不可达返回 `502 {"error":{"message":"upstream fetch failed: ..."}}`。
+4. 转发到 `env.UPSTREAM` 前设置 `X-Share-Code: env.SHARE_CODE`、`X-NextTodo-Host: url.host`，并删除 `host`。
+5. 非 wb2api 路径（NextTodo）：
+   - 从 `X-NextTodo-Authorization`、`Authorization` 或 `nt_session` Cookie 取 token
+   - 规范成 `X-NextTodo-Authorization: Bearer ...` 后转发，并删除普通 `authorization`
+   - 原因：WorkBuddy 分享网关会剥离入站 `Authorization`/`Cookie`；浏览器 Cookie 必须由 Worker 转成自定义头
+6. 非 `GET/HEAD` 请求直接透传 `request.body`。
+7. 响应直接使用 `new Response(resp.body, ...)` 返回，保证 SSE 流式聊天不被缓冲；同时把上游 `Location` 重写为 Worker 域名并补 CORS 头。
+8. WebSocket（`Upgrade: websocket`）：清理 `sec-websocket-*`/`connection`，`fetch` 上游取 `upstreamResp.webSocket`，用 `WebSocketPair` 双向转发 `message`/`close`；NextTodo `/api/v1/sync` 依赖此路径。
+9. 上游不可达返回 `502 {"error":{"message":"upstream fetch failed: ..."}}`。
 
 ## 部署 / 更新步骤
 
