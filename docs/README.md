@@ -17,4 +17,4 @@
 
 现网真实域名、密钥与分享码不提交仓库，保存在 `.state/`（已 gitignore）：
 `cloudflare-local.md`、`nexttodo-local.md`、`tunnel-local.md`、`wrangler.local.toml`。
-文档中的 `<YOUR_DOMAIN>`、`<WB_DOMAIN>`、`<NEXTTODO_DOMAIN>`、`<DSH_DOMAIN>`、`<SANDBOX_HOST>`、`<YOUR_SHARE_CODE>`、`<YOUR_API_KEY>` 等均为占位符。
+文档中的 `<YOUR_DOMAIN>`、`<WB_DOMAIN>`、`<NEXTTODO_DOMAIN>`、`<DSH_DOMAIN>`、`<DSH_DIRECT_DOMAIN>`、`<SANDBOX_HOST>`、`<YOUR_SHARE_CODE>`、`<YOUR_API_KEY>` 等均为占位符。

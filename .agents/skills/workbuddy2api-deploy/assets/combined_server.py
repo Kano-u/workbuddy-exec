@@ -32,6 +32,9 @@ DSH_HOST_HEADER = os.environ.get("DSH_HOST_HEADER", "")  # 为空时用请求的
 DSH_ONLY_HOSTS = set(h.strip().lower() for h in os.environ.get("DSH_ONLY_HOSTS", "dsh.kanou.ccwu.cc").split(",") if h.strip())
 NEXTTODO_ONLY_HOSTS = set(h.strip().lower() for h in os.environ.get("NEXTTODO_ONLY_HOSTS", "nexttodo.kanou.ccwu.cc").split(",") if h.strip())
 WB_ONLY_HOSTS = set(h.strip().lower() for h in os.environ.get("WB_ONLY_HOSTS", "wb2api.kanou.ccwu.cc").split(",") if h.strip())
+DSH_DIRECT_HOSTS = set(h.strip().lower() for h in os.environ.get("DSH_DIRECT_HOSTS", "ddsh.kanou.ccwu.cc").split(",") if h.strip())
+DSH_DIRECT_URL = os.environ.get("DSH_DIRECT_URL", "")
+DSH_DIRECT_URL_FILE = os.environ.get("DSH_DIRECT_URL_FILE", "/workspace/workbuddy-exec/dsh-direct-url.txt")
 WB_CONFIG = os.environ.get("WB2API_CONFIG", "/workspace/wb2api/config.json")
 _CONTROL_ROOTS = {"/"}
 HOP_HEADERS = {
@@ -41,6 +44,17 @@ HOP_HEADERS = {
 CONTROL_GET = {"/__status", "/healthz", "/__download", "/download"}
 CONTROL_POST = {"/__exec", "/exec", "/__upload", "/upload"}
 LOG = logging.getLogger("workbuddy-exec")
+
+
+def _dsh_direct_url():
+    url = DSH_DIRECT_URL.strip()
+    if not url:
+        try:
+            with open(DSH_DIRECT_URL_FILE, "r", encoding="utf-8") as f:
+                url = f.read().strip()
+        except OSError:
+            return ""
+    return url
 
 
 def _read_chunked(rfile):
@@ -93,6 +107,9 @@ class Handler(wb.Handler):
             lines = ["GET %s HTTP/1.1" % (upstream_path or self.path)]
             for k, v in self.headers.items():
                 lk = k.lower()
+                # WorkBuddy 分享网关把 Host 改写成 127.0.0.1，浏览器仍发外部 Origin；dsh 会按 Origin!=Host 返回 403，这里去掉 Origin。
+                if host_header in ("127.0.0.1", "localhost", "::1") and lk == "origin":
+                    continue
                 if lk in ("host", "x-forwarded-host", "x-forwarded-proto", "x-nexttodo-host",
                           "x-forwarded-for", "authorization",
                           "x-nexttodo-authorization", "cookie", "x-nexttodo-cookie"):
@@ -141,6 +158,15 @@ class Handler(wb.Handler):
         parts = urlsplit(self.path)
         path = parts.path or "/"
         req_host = (self.headers.get("X-NextTodo-Host") or self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").split(":")[0].strip().lower()
+        if req_host in DSH_DIRECT_HOSTS:
+            target = _dsh_direct_url()
+            if target:
+                self.send_response(302)
+                self.send_header("Location", target)
+                self.send_header("Content-Length", "0")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
         is_generic_host = req_host not in NEXTTODO_ONLY_HOSTS and req_host not in DSH_ONLY_HOSTS and req_host not in WB_ONLY_HOSTS
         if path == "/sw.js" and req_host not in NEXTTODO_ONLY_HOSTS:
             # A root-scope NextTodo service worker can survive on a host after the
@@ -292,6 +318,9 @@ class Handler(wb.Handler):
                 if is_wb and lk == "authorization":
                     continue
                 if not is_wb and lk in ("x-nexttodo-authorization", "x-nexttodo-cookie"):
+                    continue
+                # WorkBuddy 分享网关把 Host 改写成 127.0.0.1，浏览器仍发外部 Origin；dsh 会按 Origin!=Host 返回 403，这里去掉 Origin。
+                if is_dsh and req_host in ("127.0.0.1", "localhost", "::1") and lk == "origin":
                     continue
                 headers[k] = v
             if is_wb:

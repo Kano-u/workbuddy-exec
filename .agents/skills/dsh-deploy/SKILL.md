@@ -187,7 +187,7 @@ bash /workspace/dsh/start-web.sh
 | `__upload` 上传 combined_server.py 返回 403 HTML | 腾讯云 WAF 内容拦截 | gzip+base64 上传；`__exec` 里避免出现 `/etc/passwd` 等敏感字符串 |
 | 重启 3000 后 __exec 返回非 JSON/超时 | 重启把当前连接杀掉了 | 在沙箱里 `nohup setsid bash -c "sleep 1; bash restart-3000.sh" &` 异步执行，等 5s 再验证 |
 | dsh 返回 401 "Connect to this Host" | Host/Origin 不在 `--trusted-host`，或没有 cookie；旧域名留下的 `dsh-auth-*` cookie 名称不匹配 | 把访问域名加入 `--trusted-host`；自动登录按 authority 哈希校验 cookie，不要用宽松的 `"dsh-auth-" in cookie` |
-| 浏览器白屏/卡加载，`assets/index-*.js`、`*.css` 返回 403（curl 同一 URL 是 200） | 浏览器发 `Origin: https://<DSH_DOMAIN>`，但反代把 Host 改成别的域名，dsh 判定 Origin≠Host 拒绝 | 转发 dsh 时 Host 用请求域名本身（`req_host`），并把该域名加入 `--trusted-host` |
+| 浏览器白屏/卡加载，`assets/index-*.js`、`*.css` 返回 403（curl 同一 URL 是 200） | 浏览器发 `Origin: https://<DSH_DOMAIN>`，但反代把 Host 改成别的域名，dsh 判定 Origin≠Host 拒绝 | 转发 dsh 时 Host 用请求域名本身（`req_host`），并把该域名加入 `--trusted-host`；WorkBuddy 分享网关强制 Host=`127.0.0.1` 时，对回环 Host 的 dsh 请求剥离 `Origin`（HTTP+WS） |
 | dsh cookie 对不上 / 每次都要重新登录 | cookie 名是 `dsh-auth-<sha256(authority)>`，随 Host 变化 | 固定转发 Host（即访问域名）；换域名后旧 cookie 自然失效，自动登录会重新签发 |
 | 浏览器自动登录循环 302 | dsh 303 `Location: ./` 后被再次 302 回 token URL | 只在无当前 authority 对应 cookie 且 URL 无 `token=` 时才 302；用 cookie jar 验证（`curl -L -c jar -b jar`） |
 | dsh 启动报 Node 版本/engines 不满足 | 沙箱默认 Node 22，dsh 0.3.0-rc.2 要求 ^24.22.3 | 独立装 Node 24 到 `/workspace/dsh/node` 并用 wrapper |

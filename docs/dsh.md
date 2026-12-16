@@ -12,9 +12,9 @@
 | 模型后端 | wb2api `http://127.0.0.1:7863/v1`，模型 `cn:deepseek-v4.1-flash`（默认）/ `cn:deepseek-v4-pro`，上下文 1M，maxTokens 128k |
 | 监听 | `127.0.0.1:3080`（`--profile web`） |
 | 沙箱文件 | `/workspace/dsh/patch.yml`、`start-web.sh`、`web.pid`、`web.log`、`web.token`、`cf-config.yml`、`cf-credentials.json`、`start-named-tunnel.sh`、`cf-tunnel.log` |
-| 唯一访问地址 | `https://<DSH_DOMAIN>/dsh/`（命名隧道独立域名，打开自动登录） |
+| 访问地址 | `https://<DSH_DOMAIN>/dsh/`（命名隧道独立域名，打开自动登录）；`https://<DSH_DIRECT_DOMAIN>/dsh/` 会 302 到 WorkBuddy 直连地址 |
 
-dsh 只在独立域名提供：Worker 对 `/dsh*` 返回 404，combined_server 仅对 `DSH_ONLY_HOSTS` 内的 Host 代理 dsh，其余 Host 的 `/dsh*` 回落 NextTodo。
+dsh 只在独立域名提供：Worker 对 `/dsh*` 返回 404，combined_server 仅对 `DSH_ONLY_HOSTS` 内的 Host 代理 dsh，其余 Host 的 `/dsh*` 回落 NextTodo。`ddsh` 只做 302 跳转，不走隧道回源页面。
 
 ## 为什么需要独立域名
 
@@ -82,13 +82,15 @@ dsh 没有关闭鉴权的 flag（插件 `@deepseek-ai/dsh-host-authentication-to
 - 对 `GET /dsh/`：按当前 authority 计算 cookie 名 `dsh-auth-<base64url(sha256(authority))>`；cookie 中没有它且 URL 无 `token=` 时，读取 `DSH_TOKEN_FILE`（`/workspace/dsh/web.token`）并 302 到 `/dsh/?token=<TOKEN>`；dsh 完成 303+Set-Cookie 后正常转发
 - 转发时剥离 `/dsh` 前缀，upstream path = `/` + 剩余 + query；支持 WebSocket
 - 转发给 dsh 的 `Host: DSH_HOST_HEADER or req_host`；`DSH_HOST_HEADER` 为空时用请求域名本身，保证浏览器 `Origin` 与 `Host` 一致（否则浏览器发 `Origin: https://<DSH_DOMAIN>` 而反代改写 Host 时 dsh 会对 `assets/index-*.js`、`*.css` 返回 403，`curl` 却正常）
+- 例外：WorkBuddy 分享网关会把转发到沙箱的 `Host` 改写成 `127.0.0.1` 且不带 `X-Forwarded-Host`；此时上游 Host 只能是 `127.0.0.1`，浏览器仍发外部 `Origin`。`combined_server` 对 dsh 请求在 `req_host` 为回环地址时剥离 `Origin`（HTTP 与 WebSocket 都处理），否则直连分享链接的 `/dsh/` 会白屏（主 JS/CSS 403 `forbidden`，但 `curl` 正常）
 - 换域名后旧 `dsh-auth-*` cookie 名不匹配自然失效；用 cookie jar 验证时注意循环 302 只应在无当前 authority cookie 时发生
 
 ## 公网入口（Cloudflare 命名隧道）
 
 - 沙箱内：`bash /workspace/dsh/start-named-tunnel.sh`（setsid 脱离 `__exec` 运行 `/workspace/cloudflared tunnel --config /workspace/dsh/cf-config.yml run`，日志出现 4 条 `Registered tunnel connection` 即就绪）
-- 隧道 ingress：`<DSH_DOMAIN> → http://127.0.0.1:3000`，其余 404（模板 `assets/cf-tunnel-config.yml`）
-- DNS：`CNAME <DSH_DOMAIN> → <tunnel-id>.cfargotunnel.com`（proxied）；wrangler OAuth token 无 DNS 编辑权限，用 Cloudflare 控制台或带 `Zone:DNS:Edit` 的 API Token；旧版 cloudflared `route dns` 可能写错 tunnel id，需用 API PATCH 修正
+- 隧道 ingress：`<DSH_DOMAIN>`、`<DSH_DIRECT_DOMAIN>` → `http://127.0.0.1:3000`，其余 404（模板 `assets/cf-tunnel-config.yml`）
+- 直连跳转：`combined_server` 对 `DSH_DIRECT_HOSTS`（默认 `ddsh.kanou.ccwu.cc`）返回 302 到 `DSH_DIRECT_URL_FILE`（默认 `/workspace/workbuddy-exec/dsh-direct-url.txt`，内容为 `https://<sandbox-host>/dsh/?sharecode=<CODE>`）；同名的 `DSH_DIRECT_URL` 环境变量可覆盖文件
+- DNS：`CNAME <DSH_DOMAIN>`、`CNAME <DSH_DIRECT_DOMAIN>` → `<tunnel-id>.cfargotunnel.com`（proxied）；wrangler OAuth token 无 DNS 编辑权限，用 Cloudflare 控制台或带 `Zone:DNS:Edit` 的 API Token；旧版 cloudflared `route dns` 可能写错 tunnel id，需用 API PATCH 修正
 - 沙箱重启后需重跑 `start-named-tunnel.sh` 并确认 3000 在跑（`ss -ltnp | grep 3000`）
 - 备选 Quick Tunnel：`bash /workspace/start-tunnel.sh 3000`，随机 `*.trycloudflare.com`，国内 DNS 常被污染且重启即变，仅调试用
 
@@ -114,7 +116,7 @@ curl -sS -m 20 -o /dev/null -w '%{http_code}\n' "https://<DSH_DOMAIN>/v1/models"
 | 现象 | 原因 | 解决 |
 | --- | --- | --- |
 | 浏览器打开 `/dsh/` 显示 NextTodo | 该源上 NextTodo 根作用域 Service Worker 劫持导航 | dsh 用独立域名；Worker/分享链接域名不提供 dsh；清站点数据 |
-| 浏览器白屏 / 资源 403，`curl` 正常 | 反代改写 Host 导致 `Origin≠Host` | 转发 dsh 时 Host 用请求域名本身并加入 `--trusted-host` |
+| 浏览器白屏 / 资源 403，`curl` 正常 | 反代改写 Host 导致 `Origin≠Host` | 转发 dsh 时 Host 用请求域名本身并加入 `--trusted-host`；若上游 Host 被 WorkBuddy 分享网关固定为 `127.0.0.1`，在 `combined_server` 中对回环 Host 的 dsh 请求剥离 `Origin` |
 | dsh 返回 401 / 403 forbidden | Host/Origin 不在 `--trusted-host`，或 cookie 名不匹配 | 加 `--trusted-host`；自动登录按 authority 哈希精确匹配 cookie |
 | 自动登录循环 302 | 无条件 302 | 仅无当前 authority cookie 且无 `token=` 时才 302 |
 | 启动报 Node engines 不满足 | 沙箱默认 Node 22 | 独立 Node 24 + wrapper，不改 nvm 默认 |

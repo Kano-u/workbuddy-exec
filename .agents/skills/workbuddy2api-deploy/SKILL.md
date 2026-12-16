@@ -210,7 +210,7 @@ curl -sS -m 20 -H "X-Share-Code: $SHARE" "$BASE/v1/models" | head -c 120; echo
 - 接入 wb2api：`/workspace/dsh/patch.yml` 配 `baseURL: http://127.0.0.1:7863/v1`，模型 `cn:deepseek-v4.1-flash`（默认）/`cn:deepseek-v4-pro`。
 - 启动：`/workspace/dsh/start-web.sh` → `dsh --profile web --patch /workspace/dsh/patch.yml --no-open --host 127.0.0.1 --port 3080 --public-url ... --trusted-host ...`；token 写入 `/workspace/dsh/web.token`，日志 `/workspace/dsh/web.log`。
 - 反向代理：`combined_server.py` 把 `/dsh` → `/dsh/`，`/dsh/*` 转发到 `127.0.0.1:3080`（去掉 `/dsh` 前缀）；读 `DSH_TOKEN_FILE`（默认 `/workspace/dsh/web.token`），无 `dsh-auth-` Cookie 且无 `token=` 的 GET `/dsh/` 自动 302 到 `?token=<tok>`（免 token 自动登录）。
-- Host：dsh 校验 `--trusted-host` 外的 Host 会返回 `403 forbidden`；代理对 `/dsh` 上游重写 Host 为 `DSH_HOST_HEADER`（默认 `<YOUR_DOMAIN>`），因此任意隧道域名均可访问。
+- Host：dsh 校验 `--trusted-host` 外的 Host 会返回 `403 forbidden`；代理对 `/dsh` 上游重写 Host 为 `DSH_HOST_HEADER`（默认 `<YOUR_DOMAIN>`），因此任意隧道域名均可访问。WorkBuddy 分享网关会强制 Host=`127.0.0.1` 且不带 `X-Forwarded-Host`，此时代理对回环 Host 的 dsh 请求剥离浏览器 `Origin`（HTTP+WS），避免主 JS/CSS 403 `forbidden` 白屏。
 
 ## 坑与规避（务必遵守）
 
@@ -222,6 +222,7 @@ curl -sS -m 20 -H "X-Share-Code: $SHARE" "$BASE/v1/models" | head -c 120; echo
 | `__exec` 返回 403 HTML（WAF） | 原始请求内容命中 WAF；单层 base64 会被解码后拦截 | 用 gzip+base64：`echo <b64> \| base64 -d \| gunzip \| bash`；仍失败时拆分命令/避免可疑串 |
 | `/v1/*` 经 Worker 或分享链接也偶发 403 WAF 页 | Worker 仍转发到 WorkBuddy 上游网关，WAF 按请求内容特征拦截（非频率；频率是 429） | 换 Cloudflare Tunnel 域名直连沙箱 3000；或避免消息中出现 `/etc/passwd`、`&&` 等载荷特征 |
 | 经隧道/新域名进 dsh UI 返回 `403 forbidden` | dsh 只信任 `--trusted-host` 里的 Host | `combined_server.py` 的 `DSH_HOST_HEADER`（默认 `<YOUR_DOMAIN>`）会重写 `/dsh` 上游 Host；或把域名加进 `--trusted-host` |
+| 直连分享链接 `/dsh/` 跳转后白屏，主 JS/CSS 403 `forbidden` 而 `curl` 正常 | WorkBuddy 分享网关把 Host 改写为 `127.0.0.1`，浏览器仍发外部 `Origin`，dsh 判定 Origin≠Host | `combined_server.py` 对回环 Host 的 dsh 请求剥离 `Origin`（HTTP+WS）；确保 `/dsh` 转发使用该逻辑 |
 | 下载 release 失败 | 沙箱 Go 旧 / GitHub API 被拦 / 需要代理 | 本地用 `gh` + 代理下载后 `__upload` 上传 |
 | 第三方客户端“检测不到模型”/连接失败 | WorkBuddy 网关在沙箱前校验分享凭据，纯 Base URL + API Key 会被 403 `链接不完整` 拦截 | 客户端加请求头 `X-Share-Code: <sharecode>`（或每个 URL 带 `?sharecode=`，或 Cookie `__wb_rsc`）；API Key 填 `config.json` 的 key 或任意非空值 |
 | 客户端不支持自定义请求头 | 无法携带 `X-Share-Code` | 运行 `assets/local_bridge.py --link "$LINK"`，客户端 Base URL 填 `http://127.0.0.1:8787/v1`，脚本自动加头并转发 |
