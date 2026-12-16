@@ -1,6 +1,6 @@
-# Named Cloudflare tunnel for <DSH_DOMAIN> -> combined_server:3000
-# Fill tunnel UUID + credentials file path; create the DNS CNAME
-#   <DSH_DOMAIN> -> <tunnel-uuid>.cfargotunnel.com  (proxied)
+# Named Cloudflare tunnel for <WB_DOMAIN> / <NEXTTODO_DOMAIN> / <DSH_DOMAIN> -> combined_server:3000
+# Fill tunnel UUID + credentials file path; create the DNS CNAMEs
+#   <WB_DOMAIN>, <NEXTTODO_DOMAIN>, <DSH_DOMAIN> -> <tunnel-uuid>.cfargotunnel.com  (proxied)
 # in the Cloudflare dashboard or with an API token that has Zone:DNS:Edit.
 tunnel: <TUNNEL_UUID>
 credentials-file: /workspace/dsh/cf-credentials.json
@@ -10,6 +10,10 @@ no-autoupdate: true
 loglevel: info
 metrics: 127.0.0.1:20242
 ingress:
+  - hostname: <WB_DOMAIN>
+    service: http://127.0.0.1:3000
+  - hostname: <NEXTTODO_DOMAIN>
+    service: http://127.0.0.1:3000
   - hostname: <DSH_DOMAIN>
     service: http://127.0.0.1:3000
   - service: http_status:404

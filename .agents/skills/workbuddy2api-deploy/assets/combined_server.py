@@ -2,8 +2,9 @@
 """Combined workbuddy-exec + reverse proxy to local wb2api and NextTodo.
 
 Control endpoints (/__exec, /__upload, /__download and aliases, /healthz) keep
-working. /v1/* and /panel/* go to wb2api (127.0.0.1:7863); everything else,
-including /mcp, /api/* and the web UI, goes to NextTodo (127.0.0.1:8080).
+working. /v1/* and /panel/* go to wb2api (127.0.0.1:7863); dedicated
+nexttodo.kanou.ccwu.cc goes to NextTodo (127.0.0.1:8080); other hosts keep the
+legacy fallback where everything else, including /mcp and /api/*, goes to NextTodo.
 """
 import base64
 import hashlib
@@ -29,6 +30,8 @@ DSH_PORT = int(os.environ.get("DSH_PROXY_PORT", "3080"))
 DSH_TOKEN_FILE = os.environ.get("DSH_TOKEN_FILE", "/workspace/dsh/web.token")
 DSH_HOST_HEADER = os.environ.get("DSH_HOST_HEADER", "")  # 为空时用请求的有效 Host（保证 Origin 与 Host 一致）
 DSH_ONLY_HOSTS = set(h.strip().lower() for h in os.environ.get("DSH_ONLY_HOSTS", "dsh.kanou.ccwu.cc").split(",") if h.strip())
+NEXTTODO_ONLY_HOSTS = set(h.strip().lower() for h in os.environ.get("NEXTTODO_ONLY_HOSTS", "nexttodo.kanou.ccwu.cc").split(",") if h.strip())
+WB_ONLY_HOSTS = set(h.strip().lower() for h in os.environ.get("WB_ONLY_HOSTS", "wb2api.kanou.ccwu.cc").split(",") if h.strip())
 WB_CONFIG = os.environ.get("WB2API_CONFIG", "/workspace/wb2api/config.json")
 _CONTROL_ROOTS = {"/"}
 HOP_HEADERS = {
@@ -67,6 +70,10 @@ def _is_wb2api(path):
 
 def _is_dsh(path):
     return path == "/dsh" or path.startswith("/dsh/")
+
+
+def _is_nexttodo(path):
+    return path == "/nexttodo" or path.startswith("/nexttodo/")
 
 
 class Handler(wb.Handler):
@@ -133,7 +140,35 @@ class Handler(wb.Handler):
     def _proxy(self):
         parts = urlsplit(self.path)
         path = parts.path or "/"
-        if path == "/panel":
+        req_host = (self.headers.get("X-NextTodo-Host") or self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").split(":")[0].strip().lower()
+        is_generic_host = req_host not in NEXTTODO_ONLY_HOSTS and req_host not in DSH_ONLY_HOSTS and req_host not in WB_ONLY_HOSTS
+        if path == "/sw.js" and req_host not in NEXTTODO_ONLY_HOSTS:
+            # A root-scope NextTodo service worker can survive on a host after the
+            # app moves away and hijack /panel/ and /dsh/ navigations. Serve a
+            # self-destructing worker so browsers update + unregister the old one.
+            body = (
+                b'self.addEventListener("install",()=>self.skipWaiting());'
+                b'self.addEventListener("activate",e=>{e.waitUntil((async()=>{'
+                b'for(const k of await caches.keys())await caches.delete(k);'
+                b'await self.registration.unregister()})())});'
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+            return
+        if is_generic_host and path == "/nexttodo":
+            loc = "/nexttodo/" + (("?" + parts.query) if parts.query else "")
+            self.send_response(302)
+            self.send_header("Location", loc)
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
+        if path == "/panel" and req_host not in NEXTTODO_ONLY_HOSTS:
             # redirect (not rewrite): panel HTML loads app.js/theme.js relatively,
             # so the browser must be under /panel/ for assets to resolve.
             loc = "/panel/" + (("?" + parts.query) if parts.query else "")
@@ -145,7 +180,7 @@ class Handler(wb.Handler):
 
             return
 
-        if path == "/dsh":
+        if path == "/dsh" and req_host not in NEXTTODO_ONLY_HOSTS:
             loc = "/dsh/" + (("?" + parts.query) if parts.query else "")
             self.send_response(302)
             self.send_header("Location", loc)
@@ -156,7 +191,6 @@ class Handler(wb.Handler):
 
         # Keep the dedicated dsh hostname from ever serving NextTodo at "/" (the
         # NextTodo PWA registers a root-scope service worker that would hijack /dsh/).
-        req_host = (self.headers.get("X-NextTodo-Host") or self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").split(":")[0].strip().lower()
         if path == "/" and req_host in DSH_ONLY_HOSTS:
             self.send_response(302)
             self.send_header("Location", "/dsh/")
@@ -165,7 +199,16 @@ class Handler(wb.Handler):
             self.end_headers()
             return
 
-        if _is_dsh(path) and req_host in DSH_ONLY_HOSTS and self.command == "GET" and path == "/dsh/":
+        if path == "/" and req_host in WB_ONLY_HOSTS:
+            loc = "/panel/" + (("?" + parts.query) if parts.query else "")
+            self.send_response(302)
+            self.send_header("Location", loc)
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
+
+        if _is_dsh(path) and (req_host in DSH_ONLY_HOSTS or is_generic_host) and self.command == "GET" and path == "/dsh/":
             cookie = self.headers.get("Cookie") or ""
             auth_host = DSH_HOST_HEADER or req_host
             cookie_name = "dsh-auth-" + base64.urlsafe_b64encode(hashlib.sha256(auth_host.encode("utf-8")).digest()).decode("ascii").rstrip("=")
@@ -184,17 +227,44 @@ class Handler(wb.Handler):
                     self.end_headers()
                     return
 
-        is_wb = _is_wb2api(path)
-        is_dsh = _is_dsh(path) and req_host in DSH_ONLY_HOSTS
+        if req_host in NEXTTODO_ONLY_HOSTS:
+            is_wb = False
+            is_dsh = False
+            is_next = True
+        elif req_host in DSH_ONLY_HOSTS:
+            is_wb = False
+            is_dsh = _is_dsh(path)
+            is_next = False
+            if not is_dsh:
+                self._send_json(404, {"ok": False, "error": "not found"})
+                return
+        elif req_host in WB_ONLY_HOSTS:
+            is_wb = _is_wb2api(path)
+            is_dsh = False
+            is_next = False
+            if not is_wb:
+                self._send_json(404, {"ok": False, "error": "not found"})
+                return
+        else:
+            # IP/generic hosts use path-prefix routing: /dsh -> dsh,
+            # /nexttodo -> NextTodo, /v1 + /panel -> wb2api, everything else -> NextTodo.
+            is_wb = _is_wb2api(path)
+            is_dsh = _is_dsh(path)
+            is_next = _is_nexttodo(path) or (not is_wb and not is_dsh)
         if is_wb:
             up_host, up_port = WB_HOST, WB_PORT
         elif is_dsh:
             up_host, up_port = DSH_HOST, DSH_PORT
         else:
             up_host, up_port = NEXT_HOST, NEXT_PORT
-        up_path = (
-            (path[len("/dsh"):] or "/") + (("?" + parts.query) if parts.query else "")
-        ) if is_dsh else self.path
+        if is_dsh:
+            up_path = path[len("/dsh"):] or "/"
+        elif is_generic_host and not is_wb and _is_nexttodo(path):
+            up_path = path[len("/nexttodo"):] or "/"
+        else:
+            up_path = path
+        if parts.query:
+            up_path += "?" + parts.query
         original_host = self.headers.get("X-NextTodo-Host") or self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
 
         if not is_wb and "websocket" in (self.headers.get("Upgrade") or "").lower():
