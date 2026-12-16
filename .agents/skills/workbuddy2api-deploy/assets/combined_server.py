@@ -15,6 +15,7 @@ import os
 import select
 import socket
 import subprocess
+import threading
 import time
 import sys
 from urllib.parse import urlsplit
@@ -108,7 +109,7 @@ class Handler(wb.Handler):
             for k, v in self.headers.items():
                 lk = k.lower()
                 # WorkBuddy 分享网关把 Host 改写成 127.0.0.1，浏览器仍发外部 Origin；dsh 会按 Origin!=Host 返回 403，这里去掉 Origin。
-                if host_header in ("127.0.0.1", "localhost", "::1") and lk == "origin":
+                if _is_ip_or_loopback(host_header) and lk == "origin":
                     continue
                 if lk in ("host", "x-forwarded-host", "x-forwarded-proto", "x-nexttodo-host",
                           "x-forwarded-for", "authorization",
@@ -320,7 +321,7 @@ class Handler(wb.Handler):
                 if not is_wb and lk in ("x-nexttodo-authorization", "x-nexttodo-cookie"):
                     continue
                 # WorkBuddy 分享网关把 Host 改写成 127.0.0.1，浏览器仍发外部 Origin；dsh 会按 Origin!=Host 返回 403，这里去掉 Origin。
-                if is_dsh and req_host in ("127.0.0.1", "localhost", "::1") and lk == "origin":
+                if is_dsh and _is_ip_or_loopback(req_host) and lk == "origin":
                     continue
                 headers[k] = v
             if is_wb:
@@ -456,6 +457,34 @@ def _ensure_nexttodo():
     LOG.warning("nexttodo did not open %s:%d after auto-start", NEXT_HOST, NEXT_PORT)
 
 
+BOOT_SCRIPT = "/workspace/boot-services.sh"
+
+
+def _is_ip_or_loopback(host):
+    host = (host or "").lower()
+    return host in ("127.0.0.1", "localhost", "::1") or (host[:1].isdigit() and host.replace(".", "").isdigit())
+
+
+def _run_boot_services():
+    if not os.path.exists(BOOT_SCRIPT):
+        return
+    try:
+        subprocess.Popen(["bash", BOOT_SCRIPT], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True, close_fds=True)
+    except OSError as exc:
+        LOG.warning("failed to run boot services: %s", exc)
+
+
+def _service_watchdog():
+    while True:
+        time.sleep(30)
+        try:
+            _run_boot_services()
+        except Exception as exc:
+            LOG.warning("service watchdog error: %s", exc)
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     _ensure_nexttodo()
@@ -466,6 +495,8 @@ def main():
         return 1
     LOG.info("workbuddy-exec + wb2api(%s:%d) + nexttodo(%s:%d) listening on http://%s:%s",
              WB_HOST, WB_PORT, NEXT_HOST, NEXT_PORT, wb.BIND, wb.PORT)
+    _run_boot_services()
+    threading.Thread(target=_service_watchdog, name="service-watchdog", daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -8,7 +8,8 @@
 
 | 入口 | 地址 | 说明 |
 | --- | --- | --- |
-| WorkBuddy 分享链接 | `https://<YOUR_SANDBOX_HOST>/?sharecode=<YOUR_SHARE_CODE>` | 原始入口，首次访问颁发 `__wb_rsc` Cookie；前置腾讯云 WAF |
+| EasyTier 直连（主入口，推荐） | `http://10.26.26.4:3000` | 经 EasyTier 虚拟网直连沙箱 3000，不经 WAF/公网；提供 `/__exec`、`/__upload`、`/__download`、`/healthz`、`/panel/`、`/v1/*`、`/dsh/`、NextTodo；需本机加入 EasyTier 虚拟网 |
+| WorkBuddy 分享链接（兜底） | `https://<YOUR_SANDBOX_HOST>/?sharecode=<YOUR_SHARE_CODE>` | 原始入口，首次访问颁发 `__wb_rsc` Cookie；前置腾讯云 WAF |
 | Cloudflare 命名隧道（wb2api） | `https://wb2api.kanou.ccwu.cc` | 直连沙箱 `127.0.0.1:3000`，不经过分享网关/WAF；仅提供 `/panel/`、`/v1/*`（`/` 302 到 `/panel/`，其他路径 404）；与 dsh/NextTodo 共用隧道 `wb2api-dsh`，URL 即凭证 |
 | Cloudflare 命名隧道（NextTodo） | `https://nexttodo.kanou.ccwu.cc` | 直连沙箱 `127.0.0.1:3000`，不经过分享网关/WAF；提供 NextTodo 网页端 `/`、`/mcp`、`/api/*`、WS；与 wb2api/dsh 共用隧道 `wb2api-dsh`，URL 即凭证 |
 | Cloudflare 命名隧道（dsh） | `https://dsh.kanou.ccwu.cc` | 直连沙箱 `127.0.0.1:3000`，不经过分享网关/WAF；专用于 dsh `/dsh/`，URL 即凭证 |
@@ -23,7 +24,7 @@
   - 命名隧道（`wb2api.kanou.ccwu.cc`）：直连 3000，不校验 API Key，`combined_server` 会注入 wb2api key
 - **NextTodo 网页端 / MCP**：`https://nexttodo.kanou.ccwu.cc/`、`https://nexttodo.kanou.ccwu.cc/mcp`（见 [nexttodo.md](nexttodo.md)）
 - **NextTodo MCP 直连**：`https://<YOUR_SANDBOX_HOST>/mcp` + `X-Share-Code` + `X-NextTodo-Authorization`
-- **dsh（DeepSeekRuntime）**：`https://dsh.kanou.ccwu.cc/dsh/`（免 token 自动登录，见 [dsh.md](dsh.md)）
+- **dsh（DeepSeekRuntime）**：`http://10.26.26.4:3000/dsh/`（EasyTier 主入口，免 token 自动登录）或 `https://dsh.kanou.ccwu.cc/dsh/`（隧道备用，见 [dsh.md](dsh.md)）
 - **控制接口**：`/__exec`、`/__upload`、`/__download`、`/healthz`（见仓库 `AGENT.md`）
 
 ## 架构
@@ -114,6 +115,7 @@ curl https://wb2api.kanou.ccwu.cc/v1/models -H "Authorization: Bearer <YOUR_API_
 ## WAF 与 Cloudflare 命名隧道
 
 WorkBuddy 分享网关前置腾讯云 WAF，按请求**内容特征**拦截（非频率）：经分享链接或 Worker 的 `/v1` 请求也可能返回 403 HTML。彻底绕开需让流量不经过分享网关：
+- **主通道：EasyTier 虚拟网 `http://10.26.26.4:3000`**（无 WAF、无公网暴露、不依赖隧道）。云端 3000 端口在平台重启后会由 `combined_server.py` 启动钩子 + watchdog 自动执行 `/workspace/boot-services.sh` 拉起 EasyTier/wb2api/dsh；虚拟网络内所有控制接口与管理页面均走该地址。
 
 - 命名隧道 `wb2api-dsh`：`https://wb2api.kanou.ccwu.cc`、`https://nexttodo.kanou.ccwu.cc`、`https://dsh.kanou.ccwu.cc` → `http://127.0.0.1:3000`
 - 沙箱启动：`bash /workspace/dsh/start-named-tunnel.sh`（cloudflared + `/workspace/dsh/cf-config.yml`，凭据 `/workspace/dsh/cf-credentials.json`）

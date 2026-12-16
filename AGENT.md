@@ -2,6 +2,26 @@
 
 你拿到了一个 WorkBuddy 沙箱的分享链接。只要能用 `curl`，你就能在这个云端沙箱里执行 shell 命令，不需要 SSH、私钥、ttyd 或额外客户端。
 
+## 首选：EasyTier 直连（推荐，无 WAF）
+
+若本机已加入 EasyTier 虚拟网（云端 `10.26.26.4`，Windows `.2` 等），直接访问 `http://10.26.26.4:3000`，不需要分享链接、Cookie 或隧道：
+
+```bash
+BASE="http://10.26.26.4:3000"
+
+curl -sS -H 'Content-Type: application/json' \
+  -d '{"cmd":"pwd && ls -la /workspace"}' \
+  "$BASE/__exec"
+```
+
+或用本地客户端（默认即该地址，可用 `--url` 覆盖）：
+
+```bash
+python client/wbexec.py -- "pwd && ls -la /workspace"
+```
+
+dsh 网页入口：`http://10.26.26.4:3000/dsh/`（自动登录）。沙箱重启后 3000 端口服务会自动拉起 EasyTier、wb2api、dsh（约 30s 内恢复）。只有虚拟网不通时才使用下面的分享链接兜底（命令请用 gzip+base64 双层编码）。
+
 ## 最快用法
 
 工作目录：`/workspace`（可通过 `cwd` 修改）。

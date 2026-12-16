@@ -14,6 +14,7 @@ fi
 nohup dsh --profile web --patch /workspace/dsh/patch.yml --no-open --host 127.0.0.1 --port 3080 \
   --public-url https://<SANDBOX_HOST>/dsh/ \
   --trusted-host <SANDBOX_HOST> \
+  --trusted-host 10.26.26.4 \
   --trusted-host <YOUR_DOMAIN> \
   --trusted-host <DSH_DOMAIN> \
   >> /workspace/dsh/web.log 2>&1 &

@@ -102,8 +102,8 @@ def main(argv=None):
     )
     parser.add_argument(
         "--url",
-        default=os.environ.get("WB_SHARE_URL"),
-        help="WorkBuddy share link (default: $WB_SHARE_URL)",
+        default=os.environ.get("WB_EXEC_URL") or "http://10.26.26.4:3000",
+        help="EasyTier base URL (default http://10.26.26.4:3000) or WorkBuddy share link ($WB_EXEC_URL)",
     )
     parser.add_argument("--cwd", default=None, help="remote working directory")
     parser.add_argument(
@@ -176,23 +176,24 @@ def main(argv=None):
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     base_headers = {"User-Agent": "wbexec/0.1"}
 
-    # First request: the WorkBuddy gateway validates ?sharecode=... and sets
-    # the __wb_rsc cookie. Even a 4xx from the app is fine if the cookie exists.
-    try:
-        req = urllib.request.Request(args.url, headers=base_headers, method="GET")
-        with opener.open(req, timeout=30) as resp:
-            resp.read()
-    except urllib.error.HTTPError as exc:
-        body = _decode_body(exc.read(4096))
-        if not len(jar):
-            print(
-                "wbexec: opening share link failed: HTTP %s %s" % (exc.code, body[:300]),
-                file=sys.stderr,
-            )
+    # Direct EasyTier/3000 URLs need no share-link cookie; only open the
+    # WorkBuddy share link first when a ?sharecode= is present.
+    if "sharecode=" in args.url:
+        try:
+            req = urllib.request.Request(args.url, headers=base_headers, method="GET")
+            with opener.open(req, timeout=30) as resp:
+                resp.read()
+        except urllib.error.HTTPError as exc:
+            body = _decode_body(exc.read(4096))
+            if not len(jar):
+                print(
+                    "wbexec: opening share link failed: HTTP %s %s" % (exc.code, body[:300]),
+                    file=sys.stderr,
+                )
+                return 1
+        except Exception as exc:
+            print("wbexec: opening share link failed: %s" % exc, file=sys.stderr)
             return 1
-    except Exception as exc:
-        print("wbexec: opening share link failed: %s" % exc, file=sys.stderr)
-        return 1
 
     if args.upload:
         remote = args.remote or os.path.basename(args.upload)

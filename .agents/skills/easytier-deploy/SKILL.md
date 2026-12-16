@@ -79,9 +79,9 @@ Windows 已占用 `10.26.26.2`，原需求中的 `.2` 已改为 `.4`。当前分
 
 ### 5. 访问虚拟 IP 的服务只认 `0.0.0.0` 端口
 
-EasyTier 只创建虚拟网卡，不会自动暴露端口。通过 `10.26.26.4` 访问云端服务时，只有监听在 `0.0.0.0` / `*` 的端口可达；只绑 `127.0.0.1` 的服务（如 NextTodo 8080、wb2api 7863、dsh 3080）不可达。
+EasyTier 只创建虚拟网卡，不会自动暴露端口。通过 `10.26.26.4` 访问云端服务时，只有监听在 `0.0.0.0` / `*` 的端口可达；只绑 `127.0.0.1` 的服务（如 NextTodo 8080、wb2api 7863、dsh 3080）不可达。**dsh 经 3000 端口反代可达：`http://10.26.26.4:3000/dsh/`**（需在 `start-web.sh` 加 `--trusted-host 10.26.26.4`，combined_server 对 IP Host 剥离 `Origin` 并自动登录）。
 
-当前云端实测可通过 `10.26.26.4` 访问：`3000`（combined_server HTTP）、`11010`（EasyTier）、`15888`（EasyTier RPC）以及沙箱基础设施端口 `9090/32000/49983/18601/57890/57891/65310/65213/65216/65225`；`80` 没有服务。
+当前云端实测可通过 `10.26.26.4` 访问：`3000`（combined_server HTTP，含 `/__exec`、`/__upload`、`/__download`、`/healthz` 控制接口与 `/dsh/`、`/panel/`、`/v1/` 反代）、`11010`（EasyTier）、`15888`（EasyTier RPC）以及沙箱基础设施端口 `9090/32000/49983/18601/57890/57891/65310/65213/65216/65225`；`80` 没有服务。**推荐把 `http://10.26.26.4:3000` 作为主管理通道（无 WAF、无公网暴露），`python client/wbexec.py` 默认即用它。**
 
 3000 端口当前路径路由（2026-12-16 修改 `combined_server.py` 后）：
 - `/`、`/nexttodo/*` → NextTodo（`/nexttodo` 会 302 到 `/nexttodo/`，去掉前缀转发；根路径仍兼容 NextTodo 绝对资源路径）
@@ -220,7 +220,7 @@ Test-NetConnection 10.26.26.4 -Port 3000
 | 报版本不兼容 / 连上就断 | 云端用了旧版（2.6.4）；换成 `v2.7.1` release |
 | `Operation not permitted` / 创建 TUN 失败 | 需要 root/NET_ADMIN；WorkBuddy 沙箱 `__exec` 默认 root，若被降权需先确认权限 |
 | 云端能 ping Windows，Windows 不能 ping 云端 | 检查 Windows 防火墙 ICMP、云端是否已在同一 peer 列表；443/33355 出口是否被代理改道 |
-| 重启沙箱后失联 | iptables 规则和进程都不持久，执行 `bash /workspace/easytier/start.sh` |
+| 重启沙箱后失联 | iptables 规则和进程都不持久；3000 端口 `combined_server` 启动时及 watchdog（30s）会自动执行 `/workspace/boot-services.sh` 拉起 EasyTier/wb2api/dsh，通常等待 ~30s 即恢复。仍不通时手动 `bash /workspace/easytier/start.sh` |
 | 某个服务 `10.26.26.4:端口` 访问不了 | 服务只绑了 `127.0.0.1`；改为 `0.0.0.0` 或走 3000 端口反代/隧道；`80` 默认没有服务 |
 
 ## 停止 / 回滚

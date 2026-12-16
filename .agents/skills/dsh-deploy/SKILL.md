@@ -26,7 +26,7 @@ description: 在 WorkBuddy 云端沙箱（云电脑）里安装、启动并公�
 | 模型后端 | wb2api `http://127.0.0.1:7863/v1`，模型 `cn:deepseek-v4.1-flash`（默认）/ `cn:deepseek-v4-pro`，上下文 1M，maxTokens 128k |
 | dsh 监听 | `127.0.0.1:3080`（`--profile web`） |
 | 配置/脚本/日志 | `/workspace/dsh/patch.yml`、`/workspace/dsh/start-web.sh`、`/workspace/dsh/web.pid`、`/workspace/dsh/web.log`、`/workspace/dsh/web.token` |
-| 访问地址（唯一） | `https://<DSH_DOMAIN>/dsh/`（命名隧道独立域名，打开自动登录；其他域名不提供 dsh） |
+| 访问地址（主入口） | `http://10.26.26.4:3000/dsh/`（经 EasyTier，打开自动登录，无 WAF）；`https://<DSH_DOMAIN>/dsh/` 仅备用（隧道曾不稳定） |
 
 ## 步骤
 
@@ -86,6 +86,7 @@ exec /workspace/dsh/app/node_modules/.bin/dsh "$@"
 nohup dsh --profile web --patch /workspace/dsh/patch.yml --no-open --host 127.0.0.1 --port 3080 \
   --public-url https://<SANDBOX_HOST>/dsh/ \
   --trusted-host <SANDBOX_HOST> \
+  --trusted-host 10.26.26.4 \
   --trusted-host <DSH_DOMAIN> \
   >> /workspace/dsh/web.log 2>&1 &
 ```
@@ -162,11 +163,12 @@ curl -sS -m 20 -o /dev/null -D - "https://<DSH_DOMAIN>/" | grep -iE '^HTTP|locat
 
 ### 9. 重启/迁移后恢复
 
-沙箱重启后通常需要重新启动：
-1. `bash /workspace/dsh/start-web.sh`（重启 dsh，更新 `web.token`；如果重新生成了 token，反代自动读取新文件，无需改配置）
-2. 公网入口：`nohup /workspace/cloudflared tunnel --config /workspace/dsh/cf-config.yml run >> /workspace/dsh/cf-tunnel.log 2>&1 &`（或 `bash /workspace/start-tunnel.sh`）
-3. 确认 3000 端口 `server.py` 在跑：`ss -ltnp | grep 3000`；不在则用 restart 脚本。
-4. 若 dsh 要求重新登录（cookie 失效），重新打开 `/dsh/` 即可自动换新 cookie。
+沙箱重启后，3000 端口的 `combined_server` 会经启动钩子与 watchdog（30s）自动执行 `/workspace/boot-services.sh`，幂等拉起 EasyTier、wb2api（7863）和 dsh（3080），通常等待约 30s 即可从 `http://10.26.26.4:3000/dsh/` 恢复访问（无需分享链接/隧道）。仍不可用时的排查顺序：
+1. `bash /workspace/boot-services.sh`（手动拉起；查看 `/workspace/boot-services.log`）
+2. `bash /workspace/dsh/start-web.sh`（重启 dsh，更新 `web.token`；反代自动读取新文件）
+3. 确认 3000 端口 `server.py` 在跑：`ss -ltnp | grep 3000`；不在则用 restart 脚本
+4. 若 dsh 要求重新登录（cookie 失效），重新打开 `/dsh/` 即可自动换新 cookie
+
 
 ### 10. 更新 dsh
 
