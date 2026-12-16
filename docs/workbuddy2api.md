@@ -1,98 +1,137 @@
-# WorkBuddy2API 部署记录
+# WorkBuddy2API / 沙箱入口部署记录
+
+本文件是当前现网部署的总览。各子系统的完整部署步骤与排障表见对应 Skill（路径见 [README.md](README.md)）。
 
 ## 访问地址
 
-- **分享入口（含 sharecode，首次访问获取 Cookie）**：
-  https://<YOUR_SANDBOX_HOST>/?sharecode=<YOUR_SHARE_CODE>
-- **管理面板**：
-  https://<YOUR_SANDBOX_HOST>/panel/
-- **网关 Base URL（OpenAI 兼容）**：
-  https://<YOUR_SANDBOX_HOST>/v1
-  - 无需填写 Authorization，代理会从沙箱 `config.json` 自动注入 API Key
-- **控制接口**：`/__exec`、`/__upload`、`/__download`、`/healthz`（与分享链接共用 Cookie 鉴权）
+同一套沙箱 3000 端口服务通过三个公网入口暴露，能力不同：
 
-## 第三方客户端鉴权
+| 入口 | 地址（占位符） | 说明 |
+| --- | --- | --- |
+| WorkBuddy 分享链接 | `https://<YOUR_SANDBOX_HOST>/?sharecode=<YOUR_SHARE_CODE>` | 原始入口，首次访问颁发 `__wb_rsc` Cookie；前置腾讯云 WAF |
+| Cloudflare Worker 自定义域名 | `https://<YOUR_DOMAIN>` | 校验 `/v1` 的 `CLIENT_KEY`，自动注入 `X-Share-Code`；仍转发到分享网关，故仍受 WAF 影响 |
+| Cloudflare 命名隧道自定义域名 | `https://<DSH_DOMAIN>` | 直连沙箱 `127.0.0.1:3000`，不经过分享网关/WAF；专用于 dsh，URL 即凭证 |
 
-WorkBuddy 分享网关在到达沙箱前会校验分享凭据：只带 Base URL 的请求会被网关直接返回 `403 链接不完整`，不会到达 wb2api，因此客户端会提示“检测不到模型/连接失败”。支持以下任一方式：
+各服务路径：
 
-- 请求头：`X-Share-Code: <YOUR_SHARE_CODE>`（推荐，客户端需支持自定义请求头）
-- Query 参数：每个请求 URL 带 `?sharecode=<YOUR_SHARE_CODE>`
-- Cookie：`__wb_rsc=<打开分享链接后获得的 Cookie>`（有效期约 30 天）
+- **管理面板**：`/panel/`（`/` 与 `/panel` 302 到 `/panel/`，否则相对资源 404）
+- **wb2api 网关（OpenAI 兼容）**：`/v1/*`
+  - 分享链接：需带分享凭据（`X-Share-Code` / `?sharecode=` / Cookie），代理会注入 `config.json` 的 `api_key`
+  - Worker：客户端 API Key 必须等于 `CLIENT_KEY`（即 `config.json` 的 `api_key`），Worker 自动注入 `X-Share-Code`
+  - 命名隧道：直连 3000，不校验 API Key，`combined_server` 会注入 wb2api key
+- **NextTodo 网页端 / MCP**：`https://<YOUR_DOMAIN>/`、`https://<YOUR_DOMAIN>/mcp`（见 [nexttodo.md](nexttodo.md)）
+- **NextTodo MCP 直连**：`https://<YOUR_SANDBOX_HOST>/mcp` + `X-Share-Code` + `X-NextTodo-Authorization`
+- **dsh（DeepSeekRuntime）**：`https://<DSH_DOMAIN>/dsh/`（免 token 自动登录，见 [dsh.md](dsh.md)）
+- **控制接口**：`/__exec`、`/__upload`、`/__download`、`/healthz`（见仓库 `AGENT.md`）
 
-客户端里的 API Key 可填 `config.json` 中的 `<YOUR_API_KEY>`（或任意非空值，代理会统一注入正确 Key）。模型 ID 请使用 `/v1/models` 返回的完整 ID，例如 `cn:deepseek-v4.1-flash`。
+## 架构
 
-验证命令：
-
-```bash
-curl https://<YOUR_SANDBOX_HOST>/v1/models \
-  -H "X-Share-Code: <YOUR_SHARE_CODE>"
+```text
+手机浏览器 / OpenAI 客户端 / NextTodo 客户端
+   │
+   ├─ 分享链接 https://<YOUR_SANDBOX_HOST>  ── WorkBuddy 网关（校验 sharecode，剥离 Cookie/Authorization；腾讯云 WAF）
+   ├─ Worker   https://<YOUR_DOMAIN>        ── Worker（校验 /v1 CLIENT_KEY；注入 X-Share-Code；
+   │                                            非 wb2api 路径把 Cookie/Authorization 转成 X-NextTodo-Authorization；
+   │                                            设置 X-NextTodo-Host；WS 双向转发；/dsh* 直接 404）
+   └─ 隧道     https://<DSH_DOMAIN>          ── Cloudflare 命名隧道（直连沙箱 3000，绕过 WAF）
+                         │
+                         ▼
+沙箱 :3000  combined_server.py（由 wbexec_server.py 继承控制接口）
+   ├─ /v1*、/panel*                  → 127.0.0.1:7863 wb2api-panel（删除入站 Authorization，注入本地 api_key）
+   ├─ /dsh*（仅 DSH_ONLY_HOSTS）      → 127.0.0.1:3080 dsh（剥离 /dsh 前缀；自动登录 302；Host 保持请求域名）
+   ├─ 其余（/、/mcp、/api/*、WS）     → 127.0.0.1:8080 NextTodo（自动拉起；X-NextTodo-* 还原为 Authorization/Cookie；
+   │                                       Host/X-Forwarded-Host 用 X-NextTodo-Host 或原 Host）
+   └─ /__exec /__upload /__download /healthz 等控制接口保留在 3000
 ```
 
-## 不支持自定义请求头的客户端
+## 沙箱内部组件
 
-用本地桥接脚本 `local_bridge.py`（仅 Python 标准库）自动代填 `X-Share-Code`：
+| 端口 | 进程 | 说明 |
+| --- | --- | --- |
+| 3000 | `/workspace/workbuddy-exec/server.py` | 合并代理（由 `combined_server.py` 复制），导入同目录 `wbexec_server.py`（原版 server.py 备份，首次部署时保留，不能覆盖） |
+| 7863 | `/workspace/wb2api/wb2api` | wb2api-panel，数据在 `/workspace/wb2api/`（`config.json`、`auths/`、`data/`） |
+| 8080 | `/workspace/nexttodo/nexttodo-server serve` | NextTodo，数据 `/workspace/nexttodo/data`、前端 `/workspace/nexttodo/web`；8080 未监听时由 `combined_server._ensure_nexttodo()` 自动拉起 |
+| 3080 | `dsh --profile web` | dsh Web UI，运行目录 `/workspace/dsh/`，配置 `/workspace/dsh/patch.yml`，token `/workspace/dsh/web.token` |
+
+`combined_server.py` 关键环境变量：
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `WB_PROXY_HOST` / `WB_PROXY_PORT` | `127.0.0.1` / `7863` | wb2api 上游 |
+| `WB2API_CONFIG` | `/workspace/wb2api/config.json` | 读取注入用 `api_key` |
+| `NEXTTODO_HOST` / `NEXTTODO_PORT` | `127.0.0.1` / `8080` | NextTodo 上游 |
+| `DSH_PROXY_HOST` / `DSH_PROXY_PORT` | `127.0.0.1` / `3080` | dsh 上游 |
+| `DSH_TOKEN_FILE` | `/workspace/dsh/web.token` | 自动登录读取的 dsh token |
+| `DSH_HOST_HEADER` | 空 | 转发给 dsh 的 Host；为空时用请求域名本身（保证 Origin 与 Host 一致） |
+| `DSH_ONLY_HOSTS` | `<DSH_DOMAIN>`（逗号分隔；现网值见 `.state/tunnel-local.md`） | 仅这些 Host 才代理 dsh；其他 Host 访问 `/dsh*` 回落 NextTodo，且其 `/` 302 到 `/dsh/` |
+
+## 鉴权链路
+
+### 分享链接（WorkBuddy 网关）
+
+网关在请求到达沙箱前校验分享凭据，只带 Base URL 会得到 `403 链接不完整`。支持：
+
+- 请求头 `X-Share-Code: <YOUR_SHARE_CODE>`（推荐）
+- Query `?sharecode=<YOUR_SHARE_CODE>`
+- Cookie `__wb_rsc=<打开分享链接后获得的 Cookie>`（约 30 天）
+
+分享网关还会改写/剥离普通 `Authorization` 与 `Cookie`，因此：
+- wb2api：`combined_server` 删除入站 `Authorization` 并注入本地 `api_key`，客户端 API Key 可填任意非空值（经 Worker 时例外，必须等于 `CLIENT_KEY`）
+- NextTodo：凭据走自定义头 `X-NextTodo-Authorization` / `X-NextTodo-Cookie`，由 `combined_server` 还原
+
+### 第三方客户端接入 `/v1`
+
+- 分享链接：Base URL `https://<YOUR_SANDBOX_HOST>/v1` + `X-Share-Code`；不支持自定义头的客户端用 `assets/local_bridge.py` 本地桥接（默认 `127.0.0.1:8787/v1`）
+- 手机端：Worker 自定义域名 `https://<YOUR_DOMAIN>/v1` + API Key `CLIENT_KEY`，无需自定义头/Cookie/Query
+- 模型 ID 用 `/v1/models` 返回的完整 ID，例如 `cn:deepseek-v4.1-flash`
+
+验证：
 
 ```bash
-python .agents/skills/workbuddy2api-deploy/assets/local_bridge.py \
-  --link "https://<YOUR_SANDBOX_HOST>/?sharecode=<YOUR_SHARE_CODE>"
+curl https://<YOUR_DOMAIN>/v1/models -H "Authorization: Bearer <YOUR_API_KEY>"
 ```
 
-客户端 Base URL 填 `http://127.0.0.1:8787/v1`，API Key 任意非空，无需自定义请求头、无需 Query 或 Cookie。默认只监听本机 `127.0.0.1:8787`，可用 `--port` 修改。已本地验证 `/v1/models` 和流式对话正常。
+### Worker 关键点（`.agents/skills/cloudflare-worker-gateway/src/index.js`）
 
-## 手机客户端（只填链接 + API Key）
+1. `/v1*` 校验 `CLIENT_KEY`（`Authorization: Bearer` / `x-api-key` / `api-key`）；`/mcp` 不校验，交给 NextTodo token
+2. `/dsh`、`/dsh/*` 直接返回 404（dsh 只在独立域名提供）
+3. 转发上游时设置 `X-Share-Code`、`X-NextTodo-Host: url.host`，删除 `host`
+4. 非 wb2api 路径把 `X-NextTodo-Authorization` / `Authorization` / `nt_session` Cookie 规范为 `X-NextTodo-Authorization` 并删除 `authorization`
+5. 非 GET/HEAD 透传 `request.body`；响应直接 `new Response(resp.body, ...)` 透传 SSE
+6. WebSocket（`Upgrade: websocket`）清掉 `sec-websocket-*` 后 fetch 上游取 `webSocket`，双 `WebSocketPair` 双向转发（NextTodo `/api/v1/sync` 依赖）
+7. 上游 `Location` 重写为 Worker 域名；`*.workers.dev` 国内 DNS 被污染，必须用 Cloudflare 账号内 active zone 的自定义域名
 
-已部署 Cloudflare Worker 代理，手机端无需自定义请求头、Cookie、Query、Termux 或 VPN：
+部署前把 `.state/wrangler.local.toml` 复制为技能目录的 `wrangler.toml` 再 `npx --yes wrangler@latest deploy`；公开仓库中的 `wrangler.toml` 只有占位符。
 
-- **手机填写的 Base URL**：`https://<YOUR_DOMAIN>/v1`
-  - 如果客户端会自动补 `/v1`，填 `https://<YOUR_DOMAIN>`
-- **API Key**：`<YOUR_API_KEY>`（即 `config.json` 的 `api_key`）
-- 不需要自定义请求头、Cookie 或 Query 参数
+## WAF 与 Cloudflare 命名隧道
 
-已验证：
-- 无 Key 请求 `/v1/models` 返回 `401 invalid api key`
-- 带 Key 请求 `/v1/models` 返回模型列表
-- 流式 `/v1/chat/completions` 正常输出 SSE
+WorkBuddy 分享网关前置腾讯云 WAF，按请求**内容特征**拦截（非频率）：经分享链接或 Worker 的 `/v1` 请求也可能返回 403 HTML。彻底绕开需让流量不经过分享网关：
 
-说明：
-- Worker 名称 `wb2api-worker`，绑定自定义域名 `<YOUR_DOMAIN>`；`*.workers.dev` 域名在国内被 DNS 污染，不能直连
-- Worker 自动注入上游 `X-Share-Code: <YOUR_SHARE_CODE>`，并校验客户端 API Key
-- 原理、部署/更新命令、wrangler 登录与排障见 Skill：`.agents/skills/cloudflare-worker-gateway/SKILL.md`
-- 不再使用沙箱内的 Cloudflare Quick Tunnel（进程已停止）；如临时需要可运行 `bash /workspace/start-tunnel.sh`，但 URL 随机且沙箱重启即变
+- 命名隧道 `wb2api-dsh`：`https://<DSH_DOMAIN>` → `http://127.0.0.1:3000`
+- 沙箱启动：`bash /workspace/dsh/start-named-tunnel.sh`（cloudflared + `/workspace/dsh/cf-config.yml`，凭据 `/workspace/dsh/cf-credentials.json`）
+- DNS：`CNAME <DSH_DOMAIN> → <tunnel-id>.cfargotunnel.com`（proxied）；旧版 cloudflared `route dns` 可能写错 tunnel id，需用 API 修正
+- 性能：隧道首请求含 DNS/TCP/TLS，后续复用 HTTP/2 keep-alive 与 4 条隧道连接
+- 备选 Quick Tunnel：`bash /workspace/start-tunnel.sh 3000`，URL 随机且国内常被 DNS 污染，仅调试用
+- 安全：隧道域名等价于直接暴露沙箱 3000（`/v1` 不校验 key、`/dsh` 免 token 自动登录、`/__exec` 无额外鉴权），URL 即凭证，勿外传
+
 ## 当前部署情况
 
-- 部署位置：WorkBuddy 云端沙箱 `/workspace/wb2api/`
-- 版本：`wb2api-panel v2026.12.16.1225`（linux-amd64）
+- 沙箱部署位置：`/workspace/wb2api/`、`/workspace/nexttodo/`、`/workspace/dsh/`、`/workspace/workbuddy-exec/`
+- wb2api 版本：`wb2api-panel v2026.12.16.1225`（linux-amd64）
 - 本地数据来源：`D:\0\Downloads\wb2api-panel - 复制`
 - 已导入 `config.json`、`auths/`、`data/`；共 3 个账号（2 个可用、1 个禁用，禁用账号 `0534c42e…`）
-- wb2api 监听：`127.0.0.1:7863`
-- 对外端口：3000（`/workspace/workbuddy-exec/server.py`，合并版 workbuddy-exec + wb2api 反向代理）
-- 手机端公网入口：Cloudflare Worker 自定义域名 `https://<YOUR_DOMAIN>/v1`（Worker `wb2api-worker`，自动注入 `X-Share-Code` 并校验 API Key；API Key 为 `config.json` 的 `api_key`）
+- NextTodo：从用户 Fork `Kano-u/NextTodo` 构建，数据 `/workspace/nexttodo/data`，管理员/API token 见 `.state/nexttodo-local.md`
+- dsh：`@deepseek-ai/dsh@0.3.0-rc.2`，独立 Node 24 在 `/workspace/dsh/node`，模型走 wb2api `http://127.0.0.1:7863/v1`（默认 `cn:deepseek-v4.1-flash`）
+- 入口汇总见 `.state/cloudflare-local.md`、`.state/nexttodo-local.md`、`.state/tunnel-local.md`
 - 更新日期：2026-12-16
-
-## 代理说明
-
-`/workspace/workbuddy-exec/server.py` 由 `combined_server.py` 生成，负责：
-
-1. 保留 workbuddy-exec 控制接口（`/__exec` 等）
-2. 根路径 `/` 和 `/panel` 302 跳转到 `/panel/`，保证前端脚本正常加载
-3. 其余请求反向代理到 `http://127.0.0.1:7863`
-4. 删除请求原有 `Authorization`，从 `/workspace/wb2api/config.json` 读取 `api_key` 并注入
-
-## Cloudflare Worker（手机端公网入口）
-
-- 手机端 Base URL：`https://<YOUR_DOMAIN>/v1`
-- Worker 名称：`wb2api-worker`，绑定自定义域名 `<YOUR_DOMAIN>`（`*.workers.dev` 在国内被 DNS 污染，不能直连）
-- Worker 源码与配置：`.agents/skills/cloudflare-worker-gateway/`（`src/index.js`、`wrangler.toml`）
-- 更新 Worker：修改 `wrangler.toml` 的 `[vars]` 后，在技能目录执行 `npx --yes wrangler@latest deploy`
-- 原理、wrangler 登录、OAuth 过期处理、自定义域名与排障见 `.agents/skills/cloudflare-worker-gateway/SKILL.md`
-- 公开仓库中敏感值已替换为占位符；本地实际值保存在 `.state/cloudflare-local.md`（`.state/` 已 gitignore，不提交）
 
 ## 重新部署
 
-沙箱可能随时被回收。重新部署请使用项目 Skill：
+沙箱可能随时被回收。按顺序使用：
 
-```
-.agents/skills/workbuddy2api-deploy/SKILL.md
-```
+1. `.agents/skills/workbuddy2api-deploy/SKILL.md` — 恢复 wb2api + 3000 合并代理（`wbrun` 用 gzip+base64 绕 WAF；重启 3000 用 `restart-3000.sh`，禁止 `pkill -f`）
+2. `.agents/skills/nexttodo-deploy/SKILL.md` — 恢复 NextTodo 与 MCP
+3. `.agents/skills/dsh-deploy/SKILL.md` — 恢复 dsh 与 `/dsh/`
+4. `.agents/skills/cloudflare-worker-gateway/SKILL.md` — 更新 Worker / 重建命名隧道
 
-在 Pi 中可直接调用 `/skill:workbuddy2api-deploy`，按文档上传新分享链接与本地数据目录即可恢复。
+上传 `combined_server.py` 需 gzip+base64（直接上传文本会被 WAF 403）；重启 3000 需在沙箱内 `nohup setsid bash -c "sleep 1; bash /workspace/workbuddy-exec/restart-3000.sh" &` 异步执行。

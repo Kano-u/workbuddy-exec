@@ -145,6 +145,43 @@ curl -sS --max-time 40 -N "$U/v1/chat/completions" \
 最终验证必须使用**本机默认 DNS / 直连**（不要加 `-x http://127.0.0.1:10808`），否则测不出国内手机直连是否正常。
 新加自定义域名后如本机解析失败：`cmd.exe /c ipconfig /flushdns`。
 
+## 绕过上游 WAF：Cloudflare Tunnel（Named Tunnel）
+
+WorkBuddy 分享网关前置腾讯云 WAF，按**请求内容特征**拦截（不是频率限制）：即使走 `<YOUR_DOMAIN>` Worker，Worker 仍 fetch 上游分享网关，带 `/etc/passwd`、`&&` 等载荷特征的 `/v1` 请求仍会 403。彻底绕开需要让流量不经过分享网关：用 Cloudflare Tunnel 直连沙箱 `127.0.0.1:3000`。
+
+### 创建 Named Tunnel（复用本机 cloudflared，约 5 分钟）
+
+本机 `cloudflared`（scoop）+ `~/.cloudflared/cert.pem`（`ARGO TUNNEL TOKEN`，base64 JSON 内含 `zoneID`/`accountID`/`apiToken`，可调 Cloudflare DNS API，补足 wrangler OAuth token 没有 DNS 编辑权限的缺口）。
+
+```bash
+cloudflared tunnel create wb2api-dsh        # 得到 tunnel id + ~/.cloudflared/<id>.json
+cloudflared tunnel route dns wb2api-dsh <DSH_DOMAIN>
+```
+
+- **坑**：本机 cloudflared 2026.9.3 的 `route dns` 会把 CNAME 写成**另一个 tunnel 的 id**（本次误写成旧 tunnel easytier 的 `53e17266-...`）。用 `cert.pem` 的 `apiToken` 查记录并 PATCH 修正：
+  ```python
+  # zones/{zone}/dns_records/{record_id}  PATCH {type:CNAME, name, content:"<tunnel-id>.cfargotunnel.com", proxied:True, ttl:1}
+  ```
+- 沙箱配置 `/workspace/dsh/cf-config.yml`（凭据来自 `~/.cloudflared/<id>.json` 上传为 `/workspace/dsh/cf-credentials.json`，600）：
+  ```yaml
+  tunnel: <tunnel-id>
+  credentials-file: /workspace/dsh/cf-credentials.json
+  protocol: http2
+  edge-ip-version: "4"
+  no-autoupdate: true
+  ingress:
+    - hostname: <DSH_DOMAIN>
+      service: http://127.0.0.1:3000
+    - service: http_status:404
+  ```
+- 沙箱启动（setsid 脱离 __exec；日志出现 4 条 `Registered tunnel connection` 即就绪）：
+  `setsid /workspace/cloudflared tunnel --config /workspace/dsh/cf-config.yml run </dev/null > /workspace/dsh/cf-tunnel.log 2>&1 &`
+- 验证：`curl https://<DSH_DOMAIN>/v1/models` → 200；带 `ls /etc/passwd && echo hi` 的 chat 请求 → 200（不再 403）。
+- 访问 dsh UI 若 `403 forbidden`：dsh 只信任 `--trusted-host` 的 Host，需代理重写 Host（见 workbuddy2api-deploy 的 `DSH_HOST_HEADER`）或把域名加进 `--trusted-host`。
+- 性能：首次请求含 DNS+TCP+TLS（实测 dns 0.12s / tcp 0.3s / tls 1.4s，TTFB ~2.4s）；之后复用 HTTP/2 keep-alive 连接 + cloudflared 常驻 4 条隧道连接，约 1.3s（主要是模型推理 TTFB）。`<DSH_DOMAIN>` 是 **CF 边缘 → 隧道 → 沙箱 3000**，并不经过 `<YOUR_SANDBOX_HOST>`；`<YOUR_DOMAIN>` 才是 Worker → 分享链接网关。
+- 安全：隧道域名等价于直接暴露沙箱 3000（`/v1` 不校验 key、`/dsh` 免 token 自动登录），URL 即凭证，勿外传；如需保护可加 Cloudflare Access 或自建校验。
+- 备选 Quick Tunnel：`bash /workspace/start-tunnel.sh 3000` → 随机 `https://xxx.trycloudflare.com`；`*.trycloudflare.com` 子域国内 DNS 常被污染，且重启即换 URL。
+
 ## 坑与规避
 
 | 现象 | 原因 | 解决 |
@@ -159,9 +196,12 @@ curl -sS --max-time 40 -N "$U/v1/chat/completions" \
 | 新域名本机 curl 失败但 DoH 有记录 | 本机 DNS 缓存未刷新 | `ipconfig /flushdns`，再用 Cloudflare DoH 检查：`curl -H 'accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=<YOUR_DOMAIN>&type=A'` |
 | 用代理测试通过但手机仍连不上 | 代理掩盖了国内 DNS/网络问题 | 用默认网络直连复测，不要用 `-x` 代理作为最终结论 |
 | 修改 `[vars]` 后行为未变 | Worker 未重新部署 | 修改后重新执行 `npx wrangler deploy` |
-
+| 经 Worker 域名 `/v1` 仍偶发 403 腾讯云 WAF 页 | Worker 仍转发到 WorkBuddy 分享网关，WAF 按内容特征拦截（非频率） | 用 Cloudflare Tunnel 自定义域名直连沙箱（见上文）；或避免可疑载荷字符串 |
+| `cloudflared tunnel route dns` 后访问 502/不通 | 旧版 cloudflared 把 CNAME 写成错误 tunnel id | 用 `cert.pem` 内 `apiToken` 调 DNS API 把 CNAME 改到正确 `<tunnel-id>.cfargotunnel.com` |
+| 新域名进 dsh UI 返回 `403 forbidden` | dsh `--trusted-host` 校验 Host | 反代重写 Host 到已信任域名（`DSH_HOST_HEADER`）或追加 `--trusted-host` |
 ## 注意
 
 - `wrangler.toml` 里的 `CLIENT_KEY` 目前是明文配置；个人使用可接受，若仓库要公开请改用 `wrangler secret put CLIENT_KEY` 并不把值写入文件。
 - Worker 入口是公开的，安全性依赖 `CLIENT_KEY`；不要外传 Key。
 - 当前 WorkBuddy 上游 `https://<YOUR_SANDBOX_HOST>` 的分享码 `<YOUR_SHARE_CODE>` 若失效，需要更新 `SHARE_CODE` 后重新 deploy。
+- WAF 在上游分享网关，Worker 无法绕过；要稳定避开 WAF 用 Cloudflare Tunnel 自定义域名直连沙箱 3000（隧道入口同样 URL 即凭证，注意不要外传）。

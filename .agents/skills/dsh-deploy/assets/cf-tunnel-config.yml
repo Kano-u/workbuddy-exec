@@ -1,0 +1,15 @@
+# Named Cloudflare tunnel for <DSH_DOMAIN> -> combined_server:3000
+# Fill tunnel UUID + credentials file path; create the DNS CNAME
+#   <DSH_DOMAIN> -> <tunnel-uuid>.cfargotunnel.com  (proxied)
+# in the Cloudflare dashboard or with an API token that has Zone:DNS:Edit.
+tunnel: <TUNNEL_UUID>
+credentials-file: /workspace/dsh/cf-credentials.json
+protocol: http2
+edge-ip-version: "4"
+no-autoupdate: true
+loglevel: info
+metrics: 127.0.0.1:20242
+ingress:
+  - hostname: <DSH_DOMAIN>
+    service: http://127.0.0.1:3000
+  - service: http_status:404

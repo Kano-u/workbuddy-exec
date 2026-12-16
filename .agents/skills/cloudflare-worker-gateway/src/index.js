@@ -38,8 +38,16 @@ export default {
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders });
+
     }
 
+    // dsh only lives on its own dedicated origin; not served or redirected here.
+    if (path === "/dsh" || path.startsWith("/dsh/")) {
+      return new Response("Not Found", {
+        status: 404,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...corsHeaders },
+      });
+    }
     // /v1 is the OpenAI-compatible WorkBuddy gateway. Keep its client key check.
     // /mcp belongs to NextTodo and authenticates with NextTodo's own token.
     if (path === "/v1" || path.startsWith("/v1/")) {

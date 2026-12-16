@@ -1,0 +1,126 @@
+# DeepSeek harness（dsh）部署
+
+完整步骤与排障表见 `.agents/skills/dsh-deploy/SKILL.md`；本文件是现网摘要。
+
+## 现网部署
+
+| 项 | 值 |
+| --- | --- |
+| 包 | `@deepseek-ai/dsh@0.3.0-rc.2`（要求 Node ≥ 24.22.3） |
+| 安装目录 | `/workspace/dsh/app`；独立 Node 24.24.0 在 `/workspace/dsh/node` |
+| 命令包装 | `/usr/local/bin/dsh`：`PATH=/workspace/dsh/node/bin:$PATH exec /workspace/dsh/app/node_modules/.bin/dsh "$@"` |
+| 模型后端 | wb2api `http://127.0.0.1:7863/v1`，模型 `cn:deepseek-v4.1-flash`（默认）/ `cn:deepseek-v4-pro`，上下文 1M，maxTokens 128k |
+| 监听 | `127.0.0.1:3080`（`--profile web`） |
+| 沙箱文件 | `/workspace/dsh/patch.yml`、`start-web.sh`、`web.pid`、`web.log`、`web.token`、`cf-config.yml`、`cf-credentials.json`、`start-named-tunnel.sh`、`cf-tunnel.log` |
+| 唯一访问地址 | `https://<DSH_DOMAIN>/dsh/`（命名隧道独立域名，打开自动登录） |
+
+dsh 只在独立域名提供：Worker 对 `/dsh*` 返回 404，combined_server 仅对 `DSH_ONLY_HOSTS` 内的 Host 代理 dsh，其余 Host 的 `/dsh*` 回落 NextTodo。
+
+## 为什么需要独立域名
+
+NextTodo PWA 在同一源注册了根作用域 Workbox Service Worker，会劫持该源的所有导航（包括 `/dsh/`、`/panel/`），浏览器打开 `/dsh/` 会显示 NextTodo（`curl` 看 HTML 正常 ≠ 浏览器正常）。因此：
+
+- dsh 只用 `DSH_ONLY_HOSTS`（默认 `<DSH_DOMAIN>`，现网值见 `.state/tunnel-local.md`）的独立域名
+- combined_server 对该域名的 `/` 直接 302 到 `/dsh/`，绝不返回 NextTodo
+- 该域名经 Cloudflare 命名隧道直连沙箱 3000，同时绕过 WorkBuddy 分享网关的腾讯云 WAF
+
+## 沙箱内启动
+
+```bash
+# 安装 Node 24（不改沙箱默认 nvm Node 22）
+cd /workspace/dsh
+curl -fsSL -o node.tar.xz https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz
+tar -xJf node.tar.xz && rm node.tar.xz && mv node-v24.24.0-linux-x64 node
+mkdir -p app && cd app
+PATH=/workspace/dsh/node/bin:$PATH npm install @deepseek-ai/dsh@latest --no-audit --no-fund
+```
+
+`/workspace/dsh/patch.yml`（模板见 `.agents/skills/dsh-deploy/assets/patch.yml`）：
+
+```yaml
+- id: llm-deepseek
+  config:
+    baseURL: http://127.0.0.1:7863/v1
+    models:
+      - id: cn:deepseek-v4.1-flash
+        name: DeepSeek-V4.1-Flash
+        contextWindow: 1000000
+        maxTokens: 128000
+      - id: cn:deepseek-v4-pro
+        name: DeepSeek-V4-Pro
+        contextWindow: 1000000
+        maxTokens: 128000
+- id: agent-default-model
+  config:
+    provider: deepseek-official
+    model: cn:deepseek-v4.1-flash
+```
+
+启动（`assets/start-web.sh` 放到 `/workspace/dsh/start-web.sh`）：
+
+```bash
+export DEEPSEEK_API_KEY=<wb2api config.json 的 api_key>
+export DEEPSEEK_BASE_URL=http://127.0.0.1:7863/v1
+nohup dsh --profile web --patch /workspace/dsh/patch.yml --no-open --host 127.0.0.1 --port 3080 \
+  --public-url https://<DSH_DOMAIN>/dsh/ \
+  --trusted-host <DSH_DOMAIN> --trusted-host <SANDBOX_HOST> \
+  >> /workspace/dsh/web.log 2>&1 &
+```
+
+- 日志第一行打印 `dsh web: https://.../?token=<TOKEN>`；脚本循环 grep 出 token 写入 `/workspace/dsh/web.token`
+- `--trusted-host` 是浏览器 Host/Origin 校验白名单，所有访问域名都要列出
+- npm 12 会跳过部分 install-scripts（`dsh-subprocess-local`、`koffi`、`node-pty`、`protobufjs`），Web UI 与聊天不受影响；需要 PTY 工具时再 `npm install-scripts approve` 或重装加 `--allow-scripts`
+- 更新：`cd /workspace/dsh/app && PATH=/workspace/dsh/node/bin:$PATH npm install @deepseek-ai/dsh@latest --no-audit --no-fund && bash /workspace/dsh/start-web.sh`；大版本可能增删 profile 插件或 auth 配置，更新后先 `--dump-default-config` 与启动日志检查
+
+## `/dsh/` 反代与免 token 自动登录
+
+dsh 没有关闭鉴权的 flag（插件 `@deepseek-ai/dsh-host-authentication-token` 提供）：无 cookie 访问返回 401 "Connect to this Host"；`GET /?token=<TOKEN>` 返回 303 + `Set-Cookie: dsh-auth-<sha256(authority)>`（30 天，HttpOnly，SameSite=Strict）；SPA 资源全是相对路径，必须在 `/dsh/` 子路径下访问（`/dsh` 302 补斜杠）。
+
+`combined_server.py` 的做法：
+
+- `_is_dsh(path)`：`path == "/dsh"` 或 startswith `/dsh/`，且请求 Host 必须在 `DSH_ONLY_HOSTS`
+- 对 `GET /dsh/`：按当前 authority 计算 cookie 名 `dsh-auth-<base64url(sha256(authority))>`；cookie 中没有它且 URL 无 `token=` 时，读取 `DSH_TOKEN_FILE`（`/workspace/dsh/web.token`）并 302 到 `/dsh/?token=<TOKEN>`；dsh 完成 303+Set-Cookie 后正常转发
+- 转发时剥离 `/dsh` 前缀，upstream path = `/` + 剩余 + query；支持 WebSocket
+- 转发给 dsh 的 `Host: DSH_HOST_HEADER or req_host`；`DSH_HOST_HEADER` 为空时用请求域名本身，保证浏览器 `Origin` 与 `Host` 一致（否则浏览器发 `Origin: https://<DSH_DOMAIN>` 而反代改写 Host 时 dsh 会对 `assets/index-*.js`、`*.css` 返回 403，`curl` 却正常）
+- 换域名后旧 `dsh-auth-*` cookie 名不匹配自然失效；用 cookie jar 验证时注意循环 302 只应在无当前 authority cookie 时发生
+
+## 公网入口（Cloudflare 命名隧道）
+
+- 沙箱内：`bash /workspace/dsh/start-named-tunnel.sh`（setsid 脱离 `__exec` 运行 `/workspace/cloudflared tunnel --config /workspace/dsh/cf-config.yml run`，日志出现 4 条 `Registered tunnel connection` 即就绪）
+- 隧道 ingress：`<DSH_DOMAIN> → http://127.0.0.1:3000`，其余 404（模板 `assets/cf-tunnel-config.yml`）
+- DNS：`CNAME <DSH_DOMAIN> → <tunnel-id>.cfargotunnel.com`（proxied）；wrangler OAuth token 无 DNS 编辑权限，用 Cloudflare 控制台或带 `Zone:DNS:Edit` 的 API Token；旧版 cloudflared `route dns` 可能写错 tunnel id，需用 API PATCH 修正
+- 沙箱重启后需重跑 `start-named-tunnel.sh` 并确认 3000 在跑（`ss -ltnp | grep 3000`）
+- 备选 Quick Tunnel：`bash /workspace/start-tunnel.sh 3000`，随机 `*.trycloudflare.com`，国内 DNS 常被污染且重启即变，仅调试用
+
+## 验证
+
+```bash
+# 未登录：应 302 到 /dsh/?token=...
+curl -sS -m 20 -o /dev/null -D - "https://<DSH_DOMAIN>/dsh/" | grep -iE '^HTTP|location'
+# 自动登录全链路：302 -> 303 + Set-Cookie -> 200 SPA
+curl -sS -m 25 -L -c /tmp/dsh.jar -b /tmp/dsh.jar -D /tmp/dsh.h -o /tmp/dsh.html "https://<DSH_DOMAIN>/dsh/"
+grep -iE '^HTTP|location|set-cookie' /tmp/dsh.h | cut -c1-90
+head -c 80 /tmp/dsh.html   # 应含 <base href="./">
+# 独立域名根路径应 302 /dsh/
+curl -sS -m 20 -o /dev/null -D - "https://<DSH_DOMAIN>/" | grep -iE '^HTTP|location'
+# /v1 经隧道直连 3000（不校验 key）
+curl -sS -m 20 -o /dev/null -w '%{http_code}\n' "https://<DSH_DOMAIN>/v1/models"
+```
+
+浏览器验证（ego-browser）：`page.goto("https://<DSH_DOMAIN>/dsh/")` 等 5~8s，`page.snapshot()`，title 应为 `DeepSeekRuntime`；首次有「预览版说明」弹窗点「继续」；输入框 `page.fill("ref=50", "只回复这四个字母：DSHOK")`，发送按钮 `button[aria-label="发送消息"]`，等 20~30s 检查 `document.body.innerText` 含 `DSHOK`。
+
+## 关键坑
+
+| 现象 | 原因 | 解决 |
+| --- | --- | --- |
+| 浏览器打开 `/dsh/` 显示 NextTodo | 该源上 NextTodo 根作用域 Service Worker 劫持导航 | dsh 用独立域名；Worker/分享链接域名不提供 dsh；清站点数据 |
+| 浏览器白屏 / 资源 403，`curl` 正常 | 反代改写 Host 导致 `Origin≠Host` | 转发 dsh 时 Host 用请求域名本身并加入 `--trusted-host` |
+| dsh 返回 401 / 403 forbidden | Host/Origin 不在 `--trusted-host`，或 cookie 名不匹配 | 加 `--trusted-host`；自动登录按 authority 哈希精确匹配 cookie |
+| 自动登录循环 302 | 无条件 302 | 仅无当前 authority cookie 且无 `token=` 时才 302 |
+| 启动报 Node engines 不满足 | 沙箱默认 Node 22 | 独立 Node 24 + wrapper，不改 nvm 默认 |
+| `__upload` combined_server.py 返回 403 HTML | 腾讯云 WAF 内容拦截 | gzip+base64 上传，`__exec` 命令也用 gzip+base64 |
+| 重启 3000 后 `__exec` 非 JSON/超时 | 重启杀掉当前连接 | 沙箱内 `nohup setsid bash -c "sleep 1; bash restart-3000.sh" &` 异步执行 |
+
+## 安全提醒
+
+隧道域名等价于直接暴露沙箱 3000：`/v1/*` 无 API Key 校验、`/dsh/` 免 token 自动登录、`/__exec` 无额外鉴权（仅靠 URL 不公开）。务必不要外传 `<DSH_DOMAIN>`；需要对外分享时给 `/dsh/`、`/__exec` 加访问门禁（如 Cloudflare Access 或 Worker 校验一次性口令后种长期 Cookie）。

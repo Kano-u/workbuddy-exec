@@ -5,6 +5,8 @@ Control endpoints (/__exec, /__upload, /__download and aliases, /healthz) keep
 working. /v1/* and /panel/* go to wb2api (127.0.0.1:7863); everything else,
 including /mcp, /api/* and the web UI, goes to NextTodo (127.0.0.1:8080).
 """
+import base64
+import hashlib
 import http.client
 import json
 import logging
@@ -25,6 +27,8 @@ NEXT_PORT = int(os.environ.get("NEXTTODO_PORT", "8080"))
 DSH_HOST = os.environ.get("DSH_PROXY_HOST", "127.0.0.1")
 DSH_PORT = int(os.environ.get("DSH_PROXY_PORT", "3080"))
 DSH_TOKEN_FILE = os.environ.get("DSH_TOKEN_FILE", "/workspace/dsh/web.token")
+DSH_HOST_HEADER = os.environ.get("DSH_HOST_HEADER", "")  # 为空时用请求的有效 Host（保证 Origin 与 Host 一致）
+DSH_ONLY_HOSTS = set(h.strip().lower() for h in os.environ.get("DSH_ONLY_HOSTS", "dsh.kanou.ccwu.cc").split(",") if h.strip())
 WB_CONFIG = os.environ.get("WB2API_CONFIG", "/workspace/wb2api/config.json")
 _CONTROL_ROOTS = {"/"}
 HOP_HEADERS = {
@@ -76,7 +80,7 @@ class Handler(wb.Handler):
             return path in CONTROL_POST
         return False
 
-    def _websocket_proxy(self, host, port, original_host, upstream_path=None):
+    def _websocket_proxy(self, host, port, original_host, upstream_path=None, host_header=None):
         conn = socket.create_connection((host, port), timeout=None)
         try:
             lines = ["GET %s HTTP/1.1" % (upstream_path or self.path)]
@@ -87,7 +91,7 @@ class Handler(wb.Handler):
                           "x-nexttodo-authorization", "cookie", "x-nexttodo-cookie"):
                     continue
                 lines.append("%s: %s" % (k, v))
-            lines.append("Host: " + (original_host or ("%s:%d" % (host, port))))
+            lines.append("Host: " + (host_header or original_host or ("%s:%d" % (host, port))))
             if original_host:
                 lines.append("X-Forwarded-Host: " + original_host)
             lines.append("X-Forwarded-Proto: https")
@@ -138,6 +142,7 @@ class Handler(wb.Handler):
             self.send_header("Content-Length", "0")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
+
             return
 
         if path == "/dsh":
@@ -149,9 +154,22 @@ class Handler(wb.Handler):
             self.end_headers()
             return
 
-        if _is_dsh(path) and self.command == "GET" and path == "/dsh/":
+        # Keep the dedicated dsh hostname from ever serving NextTodo at "/" (the
+        # NextTodo PWA registers a root-scope service worker that would hijack /dsh/).
+        req_host = (self.headers.get("X-NextTodo-Host") or self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").split(":")[0].strip().lower()
+        if path == "/" and req_host in DSH_ONLY_HOSTS:
+            self.send_response(302)
+            self.send_header("Location", "/dsh/")
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
+
+        if _is_dsh(path) and req_host in DSH_ONLY_HOSTS and self.command == "GET" and path == "/dsh/":
             cookie = self.headers.get("Cookie") or ""
-            if "dsh-auth-" not in cookie and "token=" not in parts.query:
+            auth_host = DSH_HOST_HEADER or req_host
+            cookie_name = "dsh-auth-" + base64.urlsafe_b64encode(hashlib.sha256(auth_host.encode("utf-8")).digest()).decode("ascii").rstrip("=")
+            if cookie_name not in cookie and "token=" not in parts.query:
                 try:
                     with open(DSH_TOKEN_FILE, "r", encoding="utf-8") as tf:
                         tok = tf.read().strip()
@@ -167,7 +185,7 @@ class Handler(wb.Handler):
                     return
 
         is_wb = _is_wb2api(path)
-        is_dsh = _is_dsh(path)
+        is_dsh = _is_dsh(path) and req_host in DSH_ONLY_HOSTS
         if is_wb:
             up_host, up_port = WB_HOST, WB_PORT
         elif is_dsh:
@@ -181,7 +199,7 @@ class Handler(wb.Handler):
 
         if not is_wb and "websocket" in (self.headers.get("Upgrade") or "").lower():
             try:
-                self._websocket_proxy(up_host, up_port, original_host, up_path)
+                self._websocket_proxy(up_host, up_port, original_host, up_path, (DSH_HOST_HEADER or req_host) if is_dsh else None)
             except Exception as exc:
                 LOG.warning("websocket proxy error for %s: %s", self.path, exc)
             return
@@ -227,7 +245,10 @@ class Handler(wb.Handler):
                 if nt_cookie:
                     headers = {k: v for k, v in headers.items() if k.lower() != "cookie"}
                     headers["Cookie"] = nt_cookie
-                headers["Host"] = original_host or ("%s:%d" % (up_host, up_port))
+                if is_dsh:
+                    headers["Host"] = DSH_HOST_HEADER or req_host
+                else:
+                    headers["Host"] = original_host or ("%s:%d" % (up_host, up_port))
                 if original_host:
                     headers["X-Forwarded-Host"] = original_host
             peer = self.client_address[0] if self.client_address else ""
