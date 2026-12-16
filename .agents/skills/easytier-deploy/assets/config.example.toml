@@ -1,0 +1,28 @@
+instance_name = "cloud"
+ipv4 = "10.26.26.4/24"
+dhcp = false
+
+listeners = [
+    "tcp://0.0.0.0:11010",
+    "udp://0.0.0.0:11010",
+]
+rpc_portal = "127.0.0.1:15888"
+
+[network_identity]
+# 替换为实际网络名与密钥（现网值见仓库 .state/easytier-local.md，不入库）
+network_name = "<NETWORK_NAME>"
+network_secret = "<NETWORK_SECRET>"
+
+[[peer]]
+uri = "tcp://sh.akkio.cc:33355"
+
+[flags]
+dev_name = "et_cloud"
+enable_encryption = true
+enable_ipv6 = true
+mtu = 1380
+multi_thread = true
+disable_p2p = true
+bind_device = false
+# 普通节点，不中转其他网络
+relay_network_whitelist = "none"
