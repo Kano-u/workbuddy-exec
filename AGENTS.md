@@ -22,7 +22,7 @@
 | wb2api | `https://<sandbox>.app.workbuddy.host/v1`、`/panel/` | `http://10.26.26.4:3000/v1`、`/panel/` |
 | WeRSS（we-mp-rss） | `https://<sandbox>.app.workbuddy.host/`（登录 admin / env 中密码） | `http://10.26.26.4:3000/` |
 
-架构：wb-connect 提供 nginx（监听 3000 并按 `services/routes.d/*.conf` 路径路由）、Go `wbexec`（`127.0.0.1:3101` 控制面）与 Go `edge-helper`（`127.0.0.1:3102` 鉴权钩子）；dsh 上游 3080，wb2api 上游 7863，WeRSS 根路径 `/` 上游 8001（`ROOT_CONF_FILE` include，注入管理 JWT）；`/sw.js` 固定返回自销毁 worker。NextTodo 暂不部署。
+架构：wb-connect 提供 nginx（监听 3000 并按 `services/routes.d/*.conf` 路径路由）、Go `wbexec`（`127.0.0.1:3101` 控制面）与 Go `edge-helper`（`127.0.0.1:3102` 鉴权钩子）；dsh 上游 3080，wb2api 上游 7863，WeRSS 根路径 `/` 上游 8001（`ROOT_CONF_FILE` include，网关注入长期管理员 JWT（网关会剥离客户端 Authorization））；`/sw.js` 固定返回自销毁 worker。NextTodo 暂不部署。
 
 ## 注意事项
 

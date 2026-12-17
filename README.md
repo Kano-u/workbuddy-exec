@@ -22,7 +22,7 @@
 | `services/routes.d/dsh.conf` | `/dsh` 自动登录、WebSocket/SSE 反向代理到 dsh |
 | `services/routes.d/wb2api.conf` | `/panel/`、`/v1/` 反向代理，注入本地 wb2api `api_key` |
 | `services/hooks.json` | 通用 edge-helper 钩子：dsh `cookie-login`、wb2api `json-header` |
-| `services/we-mp-rss/start.sh` | 渲染根路径 nginx include（注入管理 JWT）并拉起 WeRSS（`127.0.0.1:8001`） |
+| `services/we-mp-rss/start.sh` | 渲染根路径 nginx include（注入长期管理员 JWT）并拉起 WeRSS（`127.0.0.1:8001`） |
 | `scripts/boot.sh` | 拉起 wb2api/dsh/WeRSS 上游，再启动 wb-connect 栈；`watch` 用于保活 |
 | `scripts/bootstrap.sh` | 安装 nginx、写 `/workspace/etc/wb.env`、构建 wb-connect 二进制并启动 |
 | `stack.env.example` | 配置模板（通用 + dsh/wb2api/WeRSS） |
