@@ -66,6 +66,13 @@ ensure_upstreams() {
     echo "starting dsh..."
     nohup bash /workspace/dsh/start-web.sh >>/workspace/dsh/boot.log 2>&1 </dev/null &
   fi
+  local wemp_start="$ROOT_DIR/services/we-mp-rss/start.sh"
+  if [[ -f "$wemp_start" ]]; then
+    bash "$wemp_start" || true
+    if [[ -f /workspace/etc/wemp.env ]] && ! grep -q '^ROOT_CONF_FILE=' "$CONFIG"; then
+      echo "ROOT_CONF_FILE=/workspace/etc/wemp-root.conf" >>"$CONFIG"
+    fi
+  fi
 }
 
 ensure_stack() {

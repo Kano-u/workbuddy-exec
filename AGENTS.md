@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本仓库是 **WorkBuddy 云端沙箱的服务配置仓库**（dsh、wb2api 等路由与鉴权钩子）。
+本仓库是 **WorkBuddy 云端沙箱的服务配置仓库**（dsh、wb2api、we-mp-rss 等路由与鉴权钩子）。
 通用反向代理、控制面、钩子引擎在独立仓库 **wb-connect**（默认 `/workspace/wb-connect`，本机 `D:/2/wb-connect`）。
 选择入口时严格遵守以下优先级：
 
@@ -20,15 +20,16 @@
 | 控制接口 | `https://<sandbox>.app.workbuddy.host/__exec` | `http://10.26.26.4:3000/__exec` |
 | dsh Web UI | `https://<sandbox>.app.workbuddy.host/dsh/` | `http://10.26.26.4:3000/dsh/` |
 | wb2api | `https://<sandbox>.app.workbuddy.host/v1`、`/panel/` | `http://10.26.26.4:3000/v1`、`/panel/` |
+| WeRSS（we-mp-rss） | `https://<sandbox>.app.workbuddy.host/`（登录 admin / env 中密码） | `http://10.26.26.4:3000/` |
 
-架构：wb-connect 提供 nginx（监听 3000 并按 `services/routes.d/*.conf` 路径路由）、Go `wbexec`（`127.0.0.1:3101` 控制面）与 Go `edge-helper`（`127.0.0.1:3102` 鉴权钩子）；dsh 上游 3080，wb2api 上游 7863；`/sw.js` 固定返回自销毁 worker。NextTodo 暂不部署。
+架构：wb-connect 提供 nginx（监听 3000 并按 `services/routes.d/*.conf` 路径路由）、Go `wbexec`（`127.0.0.1:3101` 控制面）与 Go `edge-helper`（`127.0.0.1:3102` 鉴权钩子）；dsh 上游 3080，wb2api 上游 7863，WeRSS 根路径 `/` 上游 8001（`ROOT_CONF_FILE` include，注入管理 JWT）；`/sw.js` 固定返回自销毁 worker。NextTodo 暂不部署。
 
 ## 注意事项
 
 - 直连经 WorkBuddy 分享网关（腾讯云 WAF）：上传文件或执行命令请使用 gzip+base64 双层编码，避免敏感/长载荷字符。
 - EasyTier 只在直连确实不可用时启用，不要反向覆盖直连配置。
 - 本仓库只放服务配置（`services/`、`scripts/boot.sh`、`scripts/bootstrap.sh`、`stack.env.example`）；通用代码在 wb-connect。
-- 具体命令用法与 API 说明见 wb-connect 的 `connect/README.md`（客户端 `client/wbexec.py`）；部署细节见 `docs/architecture.md`。
+- 具体命令用法与 API 说明见 wb-connect 的 `connect/README.md`（客户端 `client/wbexec.py`）；部署细节见 `docs/architecture.md`。WeRSS 由 `services/we-mp-rss/start.sh` 渲染 `/workspace/etc/wemp-root.conf` 并拉起，应用目录 `/workspace/we-mp-rss`，环境 `/workspace/etc/wemp.env`。
 - 旧的 Python `combined_server.py` / `server.py` 已弃用；构建 wb-connect Go 二进制用 `bash /workspace/wb-connect/scripts/build-go.sh`。
 
 ## 部署与协作流程

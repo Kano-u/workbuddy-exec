@@ -93,6 +93,10 @@ WB2API_HOST=127.0.0.1
 WB2API_PORT=7863
 WB2API_CONFIG=/workspace/wb2api/config.json
 
+# WeRSS（we-mp-rss）根路径应用（部署后由 services/we-mp-rss/start.sh 渲染 include）
+WEMP_APP_DIR=/workspace/we-mp-rss
+WEMP_ENV_FILE=/workspace/etc/wemp.env
+
 WB_STATE_DIR=$WB_CONNECT_DIR/.state
 PYTHON_BIN=$PYTHON_BIN
 NGINX_BIN=nginx
@@ -104,7 +108,9 @@ else
     "WB_CONNECT_DIR=$WB_CONNECT_DIR" \
     "ROUTES_DIR=$ROOT_DIR/services/routes.d" \
     "EDGE_HOOKS_FILE=$ROOT_DIR/services/hooks.json" \
-    "WB_STATE_DIR=$WB_CONNECT_DIR/.state"; do
+    "WB_STATE_DIR=$WB_CONNECT_DIR/.state" \
+    "WEMP_APP_DIR=/workspace/we-mp-rss" \
+    "WEMP_ENV_FILE=/workspace/etc/wemp.env"; do
     key="${line%%=*}"
     if ! grep -q "^$key=" "$CONFIG"; then
       echo "$line" >>"$CONFIG"

@@ -1,6 +1,6 @@
 # workbuddy-exec（wbexec）— 服务配置仓库
 
-本仓库是 **WorkBuddy 沙箱的服务部署层**：描述同一沙箱里要部署哪些应用（dsh、wb2api 等）以及它们的 nginx 路由与鉴权钩子。
+本仓库是 **WorkBuddy 沙箱的服务部署层**：描述同一沙箱里要部署哪些应用（dsh、wb2api、WeRSS 等）以及它们的 nginx 路由与鉴权钩子。
 通用反向代理、控制面与钩子引擎在独立仓库 **`wb-connect`**（默认 `/workspace/wb-connect`）。
 
 ```text
@@ -8,6 +8,7 @@
   ▼ WorkBuddy 分享网关（鉴权、WAF、Host 改写）
   ▼ wb-connect: nginx :3000（数据面）+ wbexec 控制面 :3101 + edge-helper :3102
   ├─ /dsh/*        → dsh :3080        （services/routes.d/dsh.conf）
+  ├─ /              → we-mp-rss :8001   （services/we-mp-rss/start.sh）
   ├─ /panel/ /v1/  → wb2api :7863     （services/routes.d/wb2api.conf）
   └─ /_internal/*  → edge-helper 钩子 （services/hooks.json）
 ```
@@ -21,9 +22,10 @@
 | `services/routes.d/dsh.conf` | `/dsh` 自动登录、WebSocket/SSE 反向代理到 dsh |
 | `services/routes.d/wb2api.conf` | `/panel/`、`/v1/` 反向代理，注入本地 wb2api `api_key` |
 | `services/hooks.json` | 通用 edge-helper 钩子：dsh `cookie-login`、wb2api `json-header` |
-| `scripts/boot.sh` | 拉起 wb2api/dsh 上游，再启动 wb-connect 栈；`watch` 用于保活 |
+| `services/we-mp-rss/start.sh` | 渲染根路径 nginx include（注入管理 JWT）并拉起 WeRSS（`127.0.0.1:8001`） |
+| `scripts/boot.sh` | 拉起 wb2api/dsh/WeRSS 上游，再启动 wb-connect 栈；`watch` 用于保活 |
 | `scripts/bootstrap.sh` | 安装 nginx、写 `/workspace/etc/wb.env`、构建 wb-connect 二进制并启动 |
-| `stack.env.example` | 配置模板（通用 + dsh/wb2api） |
+| `stack.env.example` | 配置模板（通用 + dsh/wb2api/WeRSS） |
 
 ## 部署
 
@@ -36,9 +38,9 @@ SANDBOX_HOST=<sandbox>.app.workbuddy.host PUBLIC_SCHEME=https bash scripts/boots
 
 `bootstrap.sh` 会：
 1. 安装 nginx（`SKIP_INSTALL=1` 可跳过）；
-2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`WB_STATE_DIR`；
+2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`WB_STATE_DIR`/`WEMP_*`；
 3. 缺少 wb-connect Go 二进制时调用 `/workspace/wb-connect/scripts/build-go.sh`；
-4. 调用 `scripts/boot.sh` 拉起 wb2api/dsh 上游并启动 wb-connect 栈。
+4. 调用 `scripts/boot.sh` 拉起 wb2api/dsh/WeRSS 上游并启动 wb-connect 栈。
 
 WorkBuddy 发布 3000 端口时，启动命令用 `bash scripts/boot.sh watch`。
 
