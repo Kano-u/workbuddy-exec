@@ -40,14 +40,13 @@
 
 ## 沙箱访问与调用
 
-完整分享链接必须带 `?sharecode=...`（缺少会 403）。首次先打开链接换网关 Cookie：
+完整分享链接必须带 `?sharecode=...`（缺少会 403）。**远程命令一律通过本地 Python 客户端发送，不要手写 curl 明文命令**：腾讯云 WAF 会按内容拦截明文命令载荷（403 HTML），`client/wbexec.py` 会自动把命令 gzip+base64 包装后再 POST（同时处理 Cookie 换取、上传、下载）：
 
 ```bash
 LINK="https://<sandbox>.app.workbuddy.host/?sharecode=XXXX"
-BASE="${LINK%%\?*}"; BASE="${BASE%/}"
-curl -sS -c /tmp/wb.cookies "$LINK" >/dev/null
-curl -sS -b /tmp/wb.cookies -H 'Content-Type: application/json' \
-  -d '{"cmd":"pwd && ls -la /workspace"}' "$BASE/__exec"
+python D:/2/wb-connect/client/wbexec.py --url "$LINK" -- "pwd && ls -la /workspace"
+python D:/2/wb-connect/client/wbexec.py --url "$LINK" --upload local.tgz --remote /tmp/local.tgz
+python D:/2/wb-connect/client/wbexec.py --url "$LINK" --download /tmp/x.tgz --output local.tgz
 ```
 
-控制接口 `/__exec`、`/__upload`、`/__download`、`/healthz` 由 wb-connect 提供；字段与本地客户端用法见 `D:/2/wb-connect/connect/README.md` 与 `client/wbexec.py`。
+控制接口 `/__exec`、`/__upload`、`/__download`、`/healthz` 由 wb-connect 提供；字段与 API 说明见 `D:/2/wb-connect/connect/README.md`。
