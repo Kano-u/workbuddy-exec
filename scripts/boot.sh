@@ -5,6 +5,7 @@
 #   bash scripts/boot.sh watch    # loop; suitable for WorkBuddy publish start-cmd
 #
 # Services owned by this repo (started here if present):
+#   easytier /workspace/easytier/start.sh   -> virtual net 10.26.26.4
 #   wb2api  /workspace/wb2api/wb2api        -> 127.0.0.1:7863
 #   dsh     /workspace/dsh/start-web.sh     -> 127.0.0.1:3080
 # Reverse proxy + control plane live in wb-connect (WB_CONNECT_DIR).
@@ -49,6 +50,10 @@ PY
 }
 
 ensure_upstreams() {
+  if [[ -f /workspace/easytier/start.sh ]] && ! pgrep -x easytier-core >/dev/null 2>&1; then
+    echo "starting easytier..."
+    nohup bash /workspace/easytier/start.sh >>/workspace/easytier/easytier.log 2>&1 </dev/null &
+  fi
   if [[ -x /workspace/wb2api/wb2api ]] && ! port_open "${WB2API_PORT:-7863}"; then
     echo "starting wb2api..."
     (
