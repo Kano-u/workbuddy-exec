@@ -1,0 +1,53 @@
+# AGENTS.md
+
+本仓库是 **WorkBuddy 云端沙箱的服务配置仓库**（dsh、wb2api 等路由与鉴权钩子）。
+通用反向代理、控制面、钩子引擎在独立仓库 **wb-connect**（默认 `/workspace/wb-connect`，本机 `D:/2/wb-connect`）。
+选择入口时严格遵守以下优先级：
+
+## 访问入口优先级
+
+1. **直连（首选）**：WorkBuddy 分享链接 `https://<sandbox>.app.workbuddy.host/...`（必须带 `?sharecode=...`）。
+   能用直连就用直连，不要为了“绕过 WAF”或“稳定”改用隧道。
+2. **EasyTier 虚拟网（次选）**：仅当直连不可用、被腾讯云 WAF 拦截或本机网络受限时，使用
+   `http://10.26.26.4:3000`（Windows/手机需已加入 EasyTier 虚拟网）。
+3. **避免 `*.kanou.ccwu.cc`、Cloudflare Tunnel（命名隧道/Quick Tunnel）、Worker 自定义域名**：
+   除非用户明确要求，且直连与 EasyTier 都不可用；不要主动重建已关闭的域名或隧道。
+
+## 各服务入口（nginx 单端口网关）
+
+| 服务 | 首选（直连） | 备用（EasyTier） |
+| --- | --- | --- |
+| 控制接口 | `https://<sandbox>.app.workbuddy.host/__exec` | `http://10.26.26.4:3000/__exec` |
+| dsh Web UI | `https://<sandbox>.app.workbuddy.host/dsh/` | `http://10.26.26.4:3000/dsh/` |
+| wb2api | `https://<sandbox>.app.workbuddy.host/v1`、`/panel/` | `http://10.26.26.4:3000/v1`、`/panel/` |
+
+架构：wb-connect 提供 nginx（监听 3000 并按 `services/routes.d/*.conf` 路径路由）、Go `wbexec`（`127.0.0.1:3101` 控制面）与 Go `edge-helper`（`127.0.0.1:3102` 鉴权钩子）；dsh 上游 3080，wb2api 上游 7863；`/sw.js` 固定返回自销毁 worker。NextTodo 暂不部署。
+
+## 注意事项
+
+- 直连经 WorkBuddy 分享网关（腾讯云 WAF）：上传文件或执行命令请使用 gzip+base64 双层编码，避免敏感/长载荷字符。
+- EasyTier 只在直连确实不可用时启用，不要反向覆盖直连配置。
+- 本仓库只放服务配置（`services/`、`scripts/boot.sh`、`scripts/bootstrap.sh`、`stack.env.example`）；通用代码在 wb-connect。
+- 具体命令用法与 API 说明见 wb-connect 的 `connect/README.md`（客户端 `client/wbexec.py`）；部署细节见 `docs/architecture.md`。
+- 旧的 Python `combined_server.py` / `server.py` 已弃用；构建 wb-connect Go 二进制用 `bash /workspace/wb-connect/scripts/build-go.sh`。
+
+## 部署与协作流程
+
+- 通用基础设施 **wb-connect** 是单独的应用（本机 `D:/2/wb-connect`），由用户在 WorkBuddy 中部署该仓库并提供一个分享链接；本仓库（wbexec）只放服务配置（routes/hooks/boot/bootstrap/stack.env）。
+- WorkBuddy 部署 wb-connect 的启动命令是 `bash scripts/boot.sh`（前台看护；首次自动 bootstrap，默认 `SANDBOX_HOST=localhost`）。
+- 用户发来 wb-connect 的分享链接后：先用该链接验证 `/healthz` 与 `/__exec`；把链接域名写入 `/workspace/etc/wb.env` 的 `SANDBOX_HOST`（以及本仓库 `scripts/bootstrap.sh` 生成配置时的默认值）；再部署/启动本仓库的 dsh、wb2api 路由与上游，验证 `/dsh/`、`/v1`、`/panel/`。
+- wbexec 与 wb-connect 是两个独立项目，各自提交；不要在本仓库重复放通用代理/控制面 Go 代码。
+
+## 沙箱访问与调用
+
+完整分享链接必须带 `?sharecode=...`（缺少会 403）。首次先打开链接换网关 Cookie：
+
+```bash
+LINK="https://<sandbox>.app.workbuddy.host/?sharecode=XXXX"
+BASE="${LINK%%\?*}"; BASE="${BASE%/}"
+curl -sS -c /tmp/wb.cookies "$LINK" >/dev/null
+curl -sS -b /tmp/wb.cookies -H 'Content-Type: application/json' \
+  -d '{"cmd":"pwd && ls -la /workspace"}' "$BASE/__exec"
+```
+
+控制接口 `/__exec`、`/__upload`、`/__download`、`/healthz` 由 wb-connect 提供；字段与本地客户端用法见 `D:/2/wb-connect/connect/README.md` 与 `client/wbexec.py`。

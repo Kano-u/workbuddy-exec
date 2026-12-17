@@ -3,6 +3,8 @@ name: easytier-deploy
 description: 在 WorkBuddy 云端沙箱（云电脑）里安装、配置、启动和排查 EasyTier，把云端作为普通节点加入现有虚拟网并固定虚拟 IP（现网 10.26.26.4）。覆盖 EasyTier 2.7.1 下载、组网配置、公共节点 sh.akkio.cc:33355、绕过沙箱 zeroproxy 对原始 TCP 的劫持、绑定设备和 relay 选项、与 Windows/手机/平板互 ping、沙箱重启恢复，以及通过虚拟 IP 访问云端 3000 端口服务时的端口限制和路径路由。当用户要求部署/重装/迁移/更新/排查 EasyTier、云端加入虚拟网、分配 10.26.26.x IP、EasyTier 连不上公共节点、peer 看不到其他设备时使用。
 ---
 
+> **架构说明（2026-12-17）**：本 skill 的部分步骤是 Python `combined_server.py` 时代的**旧架构参考**。当前部署使用 wb-connect 的 nginx 单端口网关 + 本仓库 `services/` 配置；新部署/排障优先看 `docs/architecture.md`、`docs/dsh.md` 与 `.agents/skills/dsh-deploy/SKILL.md`。
+
 # 在云电脑（WorkBuddy 沙箱）部署 EasyTier
 
 目标：在 WorkBuddy 云端沙箱里运行 EasyTier **普通节点**，与本地 Windows、手机、平板处于同一个虚拟网，云端固定虚拟 IP（现网 `10.26.26.4/24`），**不承担中转**。

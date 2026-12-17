@@ -1,0 +1,21 @@
+{
+  "hooks": {
+    "/_internal/dsh-auth": {
+      "type": "cookie-login",
+      "token_file": "/workspace/dsh/web.token",
+      "cookie_prefix": "dsh-auth-",
+      "login_path": "/dsh/",
+      "token_param": "token",
+      "login_header": "X-Login-Location",
+      "redirect_status": 401,
+      "missing_status": 503
+    },
+    "/_internal/wb2api-key": {
+      "type": "json-header",
+      "source_file": "/workspace/wb2api/config.json",
+      "json_field": "api_key",
+      "override_env": "WB2API_API_KEY",
+      "header": "X-WB-Api-Key"
+    }
+  }
+}

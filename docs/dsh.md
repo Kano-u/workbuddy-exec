@@ -4,7 +4,8 @@
 
 ## 现网部署
 
-> **2026-12-17 更新**：`dsh.kanou.ccwu.cc` / `ddsh.kanou.ccwu.cc` 等 `*.kanou.ccwu.cc` 子域名已全部关闭；dsh 入口统一为 EasyTier `http://10.26.26.4:3000/dsh/`。
+> **2026-12-17 更新**：入口优先级为 **直连 > EasyTier > 隧道/自定义域名**。`*.kanou.ccwu.cc` 与 Cloudflare 隧道已全部关闭，不要重建。
+> dsh 首选直连：`https://<sandbox>.app.workbuddy.host/dsh/`（自动登录，浏览器已实测可用，含对话流式响应）；EasyTier `http://10.26.26.4:3000/dsh/` 仅作备用。
 
 | 项 | 值 |
 | --- | --- |
@@ -13,18 +14,15 @@
 | 命令包装 | `/usr/local/bin/dsh`：`PATH=/workspace/dsh/node/bin:$PATH exec /workspace/dsh/app/node_modules/.bin/dsh "$@"` |
 | 模型后端 | wb2api `http://127.0.0.1:7863/v1`，模型 `cn:deepseek-v4.1-flash`（默认）/ `cn:deepseek-v4-pro`，上下文 1M，maxTokens 128k |
 | 监听 | `127.0.0.1:3080`（`--profile web`） |
-| 沙箱文件 | `/workspace/dsh/patch.yml`、`start-web.sh`、`web.pid`、`web.log`、`web.token`、`cf-config.yml`、`cf-credentials.json`、`start-named-tunnel.sh`、`cf-tunnel.log` |
-| 访问地址（主入口） | `http://10.26.26.4:3000/dsh/`（经 EasyTier，打开自动登录，无 WAF）；`https://<DSH_DOMAIN>/dsh/` 仅备用（命名隧道不稳定） |
+| 访问地址（主入口） | `https://<sandbox>.app.workbuddy.host/dsh/`（直连，自动登录）；备用 `http://10.26.26.4:3000/dsh/`（EasyTier） |
 
-dsh 只在独立域名提供：Worker 对 `/dsh*` 返回 404，combined_server 仅对 `DSH_ONLY_HOSTS` 内的 Host 代理 dsh，其余 Host 的 `/dsh*` 回落 NextTodo。`ddsh` 只做 302 跳转，不走隧道回源页面。
+## 直连 dsh 的实现条件
 
-## 为什么需要独立域名
-
-NextTodo PWA 在同一源注册了根作用域 Workbox Service Worker，会劫持该源的所有导航（包括 `/dsh/`、`/panel/`），浏览器打开 `/dsh/` 会显示 NextTodo（`curl` 看 HTML 正常 ≠ 浏览器正常）。因此：
-
-- dsh 只用 `DSH_ONLY_HOSTS`（默认 `<DSH_DOMAIN>`，现网值见 `.state/tunnel-local.md`）的独立域名
-- combined_server 对该域名的 `/` 直接 302 到 `/dsh/`，绝不返回 NextTodo
-- 该域名经 Cloudflare 命名隧道直连沙箱 3000，同时绕过 WorkBuddy 分享网关的腾讯云 WAF
+- nginx 监听 3000，`services/routes.d/dsh.conf` 把 `/dsh/*` 转发到 `127.0.0.1:3080`（`/dsh` 302 补斜杠），并支持 WebSocket/SSE。
+- 转发时 `Host`/`X-Forwarded-Host` 设为 `@@SANDBOX_HOST@@`（公开域名），与 dsh `--trusted-host <sandbox>` 对齐，避免 `Origin≠Host` 403。
+- 自动登录：`auth_request /_internal/dsh-auth` → edge-helper 检查 `dsh-auth-<base64url(sha256(SANDBOX_HOST))>` cookie；缺失时读取 `/workspace/dsh/web.token` 并 302 到 `/dsh/?token=<TOKEN>`；dsh 完成 303 种 Cookie 后放行。token 轮换自动生效。
+- `/sw.js` 固定返回自销毁 worker（清缓存 + `unregister()`），旧 NextTodo Service Worker 会被替换并注销，不再劫持 `/dsh/`。
+- 验证命令与浏览器测试见 `.agents/skills/dsh-deploy/SKILL.md`。
 
 ## 沙箱内启动
 
@@ -78,23 +76,20 @@ nohup dsh --profile web --patch /workspace/dsh/patch.yml --no-open --host 127.0.
 
 dsh 没有关闭鉴权的 flag（插件 `@deepseek-ai/dsh-host-authentication-token` 提供）：无 cookie 访问返回 401 "Connect to this Host"；`GET /?token=<TOKEN>` 返回 303 + `Set-Cookie: dsh-auth-<sha256(authority)>`（30 天，HttpOnly，SameSite=Strict）；SPA 资源全是相对路径，必须在 `/dsh/` 子路径下访问（`/dsh` 302 补斜杠）。
 
-`combined_server.py` 的做法：
+新架构由 **nginx + edge-helper** 实现（本仓库配置）：
 
-- `_is_dsh(path)`：`path == "/dsh"` 或 startswith `/dsh/`，且请求 Host 必须在 `DSH_ONLY_HOSTS`
-- 对 `GET /dsh/`：按当前 authority 计算 cookie 名 `dsh-auth-<base64url(sha256(authority))>`；cookie 中没有它且 URL 无 `token=` 时，读取 `DSH_TOKEN_FILE`（`/workspace/dsh/web.token`）并 302 到 `/dsh/?token=<TOKEN>`；dsh 完成 303+Set-Cookie 后正常转发
-- 转发时剥离 `/dsh` 前缀，upstream path = `/` + 剩余 + query；支持 WebSocket
-- 转发给 dsh 的 `Host: DSH_HOST_HEADER or req_host`；`DSH_HOST_HEADER` 为空时用请求域名本身，保证浏览器 `Origin` 与 `Host` 一致（否则浏览器发 `Origin: https://<DSH_DOMAIN>` 而反代改写 Host 时 dsh 会对 `assets/index-*.js`、`*.css` 返回 403，`curl` 却正常）
-- 例外：WorkBuddy 分享网关会把转发到沙箱的 `Host` 改写成 `127.0.0.1` 且不带 `X-Forwarded-Host`；此时上游 Host 只能是 `127.0.0.1`，浏览器仍发外部 `Origin`。`combined_server` 对 dsh 请求在 `req_host` 为回环地址时剥离 `Origin`（HTTP 与 WebSocket 都处理），否则直连分享链接的 `/dsh/` 会白屏（主 JS/CSS 403 `forbidden`，但 `curl` 正常）
-- 换域名后旧 `dsh-auth-*` cookie 名不匹配自然失效；用 cookie jar 验证时注意循环 302 只应在无当前 authority cookie 时发生
+- `services/routes.d/dsh.conf`：`/dsh` → 302 `/dsh/`；`/dsh/` 上 `auth_request /_internal/dsh-auth`，401 时跳到 edge-helper 返回的 `X-Login-Location`；`proxy_pass http://@@DSH_HOST@@:@@DSH_PORT@@/`（去掉 `/dsh` 前缀），保留 Upgrade/Connection，关闭 proxy buffering，SSE/WS 超时 3600s。
+- `services/hooks.json`：`/_internal/dsh-auth` 为 `cookie-login` 钩子，检查 `dsh-auth-<base64url(sha256(SANDBOX_HOST))>` cookie；没有且 URL 无 `token=` 时读 `DSH_TOKEN_FILE`，返回 401 + `X-Login-Location: /dsh/?token=<TOKEN>`；文件缺失返回 503。
+- 转发 Host 固定为 `@@SANDBOX_HOST@@`；WorkBuddy 分享网关会把入站 `Host` 改写成 `127.0.0.1`，所以必须由反代重写为公开域名，而不是把回环 Host 透传给 dsh。
+- 旧 `combined_server.py` / `server.py` 已移除；若仍看到它们说明沙箱未切到 wb-connect 新栈。
 
-## 主入口：EasyTier（推荐）
+## 主入口：直连（推荐）；EasyTier 备用
 
-- 虚拟网内访问 `http://10.26.26.4:3000/dsh/`：combined_server 对 IP/generic Host 按路径前缀路由 `/dsh/*` → `127.0.0.1:3080`，对 IP Host 剥离 `Origin`，并做免 token 自动登录；dsh 需 `--trusted-host 10.26.26.4`。
-- 虚拟网内控制接口：`http://10.26.26.4:3000/__exec`、`/__upload`、`/__download`、`/healthz`，无 WAF；本地 `python client/wbexec.py` 默认使用该校地址。
-- 沙箱重启自愈：`combined_server.py` 启动时及 watchdog 每 30s 执行 `/workspace/boot-services.sh`，幂等拉起 EasyTier、wb2api（7863）、dsh（3080）。
-- 仅在虚拟网不通时用分享链接兜底，且一律 gzip+base64 双层编码。
+- 直连：`https://<SANDBOX_HOST>/dsh/`（自动登录，见上）。
+- 备用 EasyTier：虚拟网内 `http://10.26.26.4:3000/dsh/`；dsh `--trusted-host` 需包含 `10.26.26.4`，nginx 路由对任意 Host 都按路径转发。
+- 沙箱重启自愈：`scripts/boot.sh watch` 拉起 wb2api/dsh 上游并调用 `wbstack` 看护 nginx + Go 服务；上游未监听时 boot 会补拉。
 
-## 公网入口（Cloudflare 命名隧道，备用；曾不稳定）
+## 公网入口（Cloudflare 命名隧道，历史参考；默认不使用）
 
 - 沙箱内：`bash /workspace/dsh/start-named-tunnel.sh`（setsid 脱离 `__exec` 运行 `/workspace/cloudflared tunnel --config /workspace/dsh/cf-config.yml run`，日志出现 4 条 `Registered tunnel connection` 即就绪）
 - 隧道 ingress：`<DSH_DOMAIN>`、`<DSH_DIRECT_DOMAIN>` → `http://127.0.0.1:3000`，其余 404（模板 `assets/cf-tunnel-config.yml`）
@@ -106,31 +101,30 @@ dsh 没有关闭鉴权的 flag（插件 `@deepseek-ai/dsh-host-authentication-to
 ## 验证
 
 ```bash
+LINK="https://<SANDBOX_HOST>/?sharecode=<SHARE_CODE>"
+BASE="${LINK%%\?*}"; BASE="${BASE%/}"
+curl -sS -c /tmp/dsh.jar "$LINK" -o /dev/null
 # 未登录：应 302 到 /dsh/?token=...
-curl -sS -m 20 -o /dev/null -D - "https://<DSH_DOMAIN>/dsh/" | grep -iE '^HTTP|location'
+curl -sS -b /tmp/dsh.jar -m 20 -o /dev/null -D - "$BASE/dsh/" | grep -iE '^HTTP|location'
 # 自动登录全链路：302 -> 303 + Set-Cookie -> 200 SPA
-curl -sS -m 25 -L -c /tmp/dsh.jar -b /tmp/dsh.jar -D /tmp/dsh.h -o /tmp/dsh.html "https://<DSH_DOMAIN>/dsh/"
+curl -sS -m 25 -L -c /tmp/dsh.jar -b /tmp/dsh.jar -D /tmp/dsh.h -o /tmp/dsh.html "$BASE/dsh/"
 grep -iE '^HTTP|location|set-cookie' /tmp/dsh.h | cut -c1-90
 head -c 80 /tmp/dsh.html   # 应含 <base href="./">
-# 独立域名根路径应 302 /dsh/
-curl -sS -m 20 -o /dev/null -D - "https://<DSH_DOMAIN>/" | grep -iE '^HTTP|location'
-# /v1 经隧道直连 3000（不校验 key）
-curl -sS -m 20 -o /dev/null -w '%{http_code}\n' "https://<DSH_DOMAIN>/v1/models"
 ```
 
-浏览器验证（ego-browser）：`page.goto("https://<DSH_DOMAIN>/dsh/")` 等 5~8s，`page.snapshot()`，title 应为 `DeepSeekRuntime`；首次有「预览版说明」弹窗点「继续」；输入框 `page.fill("ref=50", "只回复这四个字母：DSHOK")`，发送按钮 `button[aria-label="发送消息"]`，等 20~30s 检查 `document.body.innerText` 含 `DSHOK`。
+浏览器验证（ego-browser）：`page.goto("https://<SANDBOX_HOST>/dsh/")` 等 5~8s，`page.snapshot()`，title 应为 `DeepSeekRuntime`；首次有「预览版说明」弹窗点「继续」；输入框 `page.fill("ref=50", "只回复这四个字母：DSHOK")`，发送按钮 `button[aria-label="发送消息"]`，等 20~30s 检查 `document.body.innerText` 含 `DSHOK`。
 
 ## 关键坑
 
 | 现象 | 原因 | 解决 |
 | --- | --- | --- |
-| 浏览器打开 `/dsh/` 显示 NextTodo | 该源上 NextTodo 根作用域 Service Worker 劫持导航 | dsh 用独立域名；Worker/分享链接域名不提供 dsh；清站点数据 |
-| 浏览器白屏 / 资源 403，`curl` 正常 | 反代改写 Host 导致 `Origin≠Host` | 转发 dsh 时 Host 用请求域名本身并加入 `--trusted-host`；若上游 Host 被 WorkBuddy 分享网关固定为 `127.0.0.1`，在 `combined_server` 中对回环 Host 的 dsh 请求剥离 `Origin` |
-| dsh 返回 401 / 403 forbidden | Host/Origin 不在 `--trusted-host`，或 cookie 名不匹配 | 加 `--trusted-host`；自动登录按 authority 哈希精确匹配 cookie |
-| 自动登录循环 302 | 无条件 302 | 仅无当前 authority cookie 且无 `token=` 时才 302 |
+| 浏览器打开 `/dsh/` 显示 NextTodo | 浏览器残留 NextTodo 根作用域 Service Worker 劫持导航 | nginx 对 `/sw.js` 返回自销毁 worker；强刷或清站点数据后恢复 |
+| 浏览器白屏 / 资源 403，`curl` 正常 | 反代改写 Host 导致 `Origin≠Host` | nginx 转发 dsh 时把 `Host`/`X-Forwarded-Host` 设为 `@@SANDBOX_HOST@@`，并确保该域名在 dsh `--trusted-host` 中 |
+| dsh 返回 401 / 403 forbidden | Host/Origin 不在 `--trusted-host`，或 cookie 名不匹配 | 加 `--trusted-host`；edge-helper 按 `SANDBOX_HOST` 哈希精确匹配 cookie |
+| 自动登录循环 302 | 钩子无条件 302 | 仅无当前 authority cookie 且无 `token=` 时才由钩子返回登录跳转 |
 | 启动报 Node engines 不满足 | 沙箱默认 Node 22 | 独立 Node 24 + wrapper，不改 nvm 默认 |
-| `__upload` combined_server.py 返回 403 HTML | 腾讯云 WAF 内容拦截 | gzip+base64 上传，`__exec` 命令也用 gzip+base64 |
-| 重启 3000 后 `__exec` 非 JSON/超时 | 重启杀掉当前连接 | 沙箱内 `nohup setsid bash -c "sleep 1; bash restart-3000.sh" &` 异步执行 |
+| `__upload` 返回 403 HTML | 腾讯云 WAF 内容拦截 | gzip+base64 上传，`__exec` 命令也用 gzip+base64 |
+| 重启 3000 后 `__exec` 非 JSON/超时 | 重启杀掉当前连接 | 用 `wbstack restart` 异步执行，等几秒后验证 |
 
 ## 安全提醒
 

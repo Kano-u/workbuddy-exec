@@ -3,6 +3,8 @@ name: workbuddy2api-deploy
 description: 在 WorkBuddy 云端沙箱里部署/重部署 workbuddy2api-panel（misakano7545/workbuddy2api-panel），导入本地 config.json/auths/data，并用 workbuddy-exec 代理把面板、/v1 网关和同端口的 NextTodo 服务暴露到 WorkBuddy 分享链接的 3000 端口。当用户要求部署、恢复、迁移、更新 WorkBuddy2API 网关、分享链接出现 502/401/面板打不开，或需要调整 combined_server 转发与自动启动 NextTodo 时使用。
 ---
 
+> **架构说明（2026-12-17）**：本 skill 的部分步骤是 Python `combined_server.py` 时代的**旧架构参考**。当前部署使用 wb-connect 的 nginx 单端口网关 + 本仓库 `services/` 配置；新部署/排障优先看 `docs/architecture.md`、`docs/dsh.md` 与 `.agents/skills/dsh-deploy/SKILL.md`。
+
 # 部署 WorkBuddy2API 到 WorkBuddy 沙箱
 
 目标：把 `wb2api-panel`（Go 单二进制，默认监听 `127.0.0.1:7863`）部署进 WorkBuddy 云端沙箱，并让

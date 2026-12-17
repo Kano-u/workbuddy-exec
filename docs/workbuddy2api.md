@@ -27,7 +27,7 @@
 - **NextTodo 网页端 / MCP**：`https://nexttodo.kanou.ccwu.cc/`、`https://nexttodo.kanou.ccwu.cc/mcp`（见 [nexttodo.md](nexttodo.md)）
 - **NextTodo MCP 直连**：`https://<YOUR_SANDBOX_HOST>/mcp` + `X-Share-Code` + `X-NextTodo-Authorization`
 - **dsh（DeepSeekRuntime）**：`http://10.26.26.4:3000/dsh/`（EasyTier 主入口，免 token 自动登录）或 `https://dsh.kanou.ccwu.cc/dsh/`（隧道备用，见 [dsh.md](dsh.md)）
-- **控制接口**：`/__exec`、`/__upload`、`/__download`、`/healthz`（见仓库 `AGENT.md`）
+- **控制接口**：`/__exec`、`/__upload`、`/__download`、`/healthz`（见 `D:/2/wb-connect/connect/README.md`）
 
 ## 架构
 

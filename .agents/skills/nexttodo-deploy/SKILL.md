@@ -3,6 +3,8 @@ name: nexttodo-deploy
 description: 在 WorkBuddy 云端沙箱中部署和接入 NextTodo（待办/任务应用）：从 Fork 源码构建服务端与网页端、配置 combined_server 代理自动启动、通过 Cloudflare Worker 暴露网页与 MCP、处理 WebSocket 登录与 Cookie/Authorization 被网关剥离问题，以及给 dsh 配置直连请求头模式的 MCP。当用户要求部署、恢复、迁移、更新 NextTodo，解决登录后立即退出、MCP 401、网页/手机访问、安卓本机模式数据搬迁到服务器时使用。
 ---
 
+> **架构说明（2026-12-17）**：本 skill 的部分步骤是 Python `combined_server.py` 时代的**旧架构参考**。当前部署使用 wb-connect 的 nginx 单端口网关 + 本仓库 `services/` 配置；新部署/排障优先看 `docs/architecture.md`、`docs/dsh.md` 与 `.agents/skills/dsh-deploy/SKILL.md`。
+
 # 部署 NextTodo 到 WorkBuddy 沙箱（并接入 dsh MCP）
 
 目标：在 WorkBuddy 云端沙箱的 3000 端口合并代理里部署并长期运行

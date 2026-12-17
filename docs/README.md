@@ -2,18 +2,24 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [workbuddy2api.md](workbuddy2api.md) | 总览：沙箱 3000 端口的合并架构、全部公网入口、鉴权链路、当前部署情况与重新部署 |
-| [nexttodo.md](nexttodo.md) | NextTodo 部署与接入：网页端、MCP（命名隧道 / 直连）、WebSocket、安卓数据迁移 |
-| [dsh.md](dsh.md) | DeepSeek harness（dsh）部署：Node 24、`@deepseek-ai/dsh`、wb2api 模型接入、`/dsh/` 反代与免 token 自动登录、独立域名入口 |
+| [architecture.md](architecture.md) | **当前架构**：wbexec 作为服务配置仓库（routes.d + hooks.json + boot/bootstrap），依赖 wb-connect 的 nginx 数据面、Go wbexec 控制面与 edge-helper |
+| [workbuddy-share-link.md](workbuddy-share-link.md) | WorkBuddy 分享链接机制：网关鉴权、单域名单端口限制、单端口 + 反代多服务方案、发布命令 |
+| [dsh.md](dsh.md) | DeepSeek harness（dsh）部署：Node 24、`@deepseek-ai/dsh`、wb2api 模型接入；`/dsh/` 由 nginx 路由 + edge-helper 自动登录 |
+| [workbuddy2api.md](workbuddy2api.md) | **旧架构参考**（Python `combined_server.py` 时代）：wb2api 面板/网关、鉴权链路与历史入口；新部署以 architecture.md 为准 |
+| [nexttodo.md](nexttodo.md) | **旧架构参考**：NextTodo 接入记录（当前配置未部署 NextTodo） |
+
+通用基础设施（nginx 模板、Go wbexec/edge-helper、wbstack、钩子引擎）文档在 wb-connect 仓库：
+`connect/README.md`（Go 模块、钩子字段、控制接口 API）与 `docs/architecture.md`（数据面、渲染、启动/看护）。
 
 可执行的完整步骤与排障表在 `.agents/skills/` 中：
 
 | Skill | 用途 |
 | --- | --- |
-| `.agents/skills/workbuddy2api-deploy/SKILL.md` | 部署 wb2api-panel + 3000 合并代理（`combined_server.py`） |
-| `.agents/skills/nexttodo-deploy/SKILL.md` | 部署 NextTodo、Worker 转换、MCP 接入 |
-| `.agents/skills/cloudflare-worker-gateway/SKILL.md` | Cloudflare Worker 网关与命名隧道（绕过 WAF） |
-| `.agents/skills/dsh-deploy/SKILL.md` | 安装/更新 dsh 并暴露 `/dsh/` |
+| `.agents/skills/dsh-deploy/SKILL.md` | 安装/更新 dsh 并暴露 `/dsh/`（nginx + edge-helper 自动登录） |
+| `.agents/skills/workbuddy2api-deploy/SKILL.md` | **旧架构参考**：wb2api-panel + `combined_server.py` 合并代理 |
+| `.agents/skills/nexttodo-deploy/SKILL.md` | **旧架构参考**：NextTodo（当前配置未部署） |
+| `.agents/skills/cloudflare-worker-gateway/SKILL.md` | Cloudflare Worker 网关与命名隧道（仅直连/EasyTier 不可用时） |
+| `.agents/skills/easytier-deploy/SKILL.md` | EasyTier 虚拟网（备用入口） |
 
 现网真实域名、密钥与分享码不提交仓库，保存在 `.state/`（已 gitignore）：
 `cloudflare-local.md`、`nexttodo-local.md`、`tunnel-local.md`、`wrangler.local.toml`。
