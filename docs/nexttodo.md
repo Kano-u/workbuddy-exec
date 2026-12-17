@@ -4,6 +4,8 @@
 
 ## 目标与入口
 
+> **2026-12-17 更新**：`nexttodo.kanou.ccwu.cc` 已按“不兼容原则”关闭；入口统一为 EasyTier `http://10.26.26.4:3000/`（MCP `/mcp`，WS `/api/v1/sync`）。
+
 在沙箱 3000 端口合并代理中部署 `https://github.com/Kano-u/NextTodo`，数据在 `/workspace/nexttodo/data`，服务端 `/workspace/nexttodo/nexttodo-server`，前端 `/workspace/nexttodo/web`。
 
 | 用途 | 地址 | 鉴权 |

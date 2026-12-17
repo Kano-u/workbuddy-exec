@@ -2,14 +2,126 @@
   config:
     baseURL: http://127.0.0.1:7863/v1
     models:
-      - id: cn:deepseek-v4.1-flash
-        name: DeepSeek-V4.1-Flash
+      - id: "cn:fast-model"
+        name: "快速"
+        description: "[x0.15 credit] 优先响应速度，适合简单任务与快速问答"
+        contextWindow: 300000
+        maxTokens: 48000
+        inputModalities: ["text", "image"]
+      - id: "cn:balanced-model"
+        name: "均衡"
+        description: "[x0.50 credit] 兼顾速度与质量，适合大多数日常工作"
+        contextWindow: 300000
+        maxTokens: 48000
+        inputModalities: ["text", "image"]
+      - id: "cn:deep-model"
+        name: "极致"
+        description: "[x1.00 credit] 优先深度与准确性，适合复杂分析和高要求任务"
+        contextWindow: 300000
+        maxTokens: 48000
+        inputModalities: ["text", "image"]
+      - id: "cn:hy4std"
+        name: "Hy4"
+        description: "[x0.29 credit] 最新旗舰模型，Agent与多模专长"
+        contextWindow: 960000
+        maxTokens: 64000
+        inputModalities: ["text", "image"]
+      - id: "cn:hy4flash-free"
+        name: "Hy4 flash（限时免费）"
+        description: "[x0.00 credit] 更轻量、更高效的日常主力模型。适合日常办公等高频、规模化场景"
+        contextWindow: 960000
+        maxTokens: 64000
+        inputModalities: ["text", "image"]
+      - id: "cn:minimax-m4"
+        name: "MiniMax-M4"
+        description: "[x0.35 credit] MiniMax 全新旗舰模型，办公场景王者，支持长程编码，Coding to Everything"
         contextWindow: 1000000
         maxTokens: 128000
-      - id: cn:deepseek-v4-pro
-        name: DeepSeek-V4-Pro
+        inputModalities: ["text", "image"]
+      - id: "cn:deepseek-v4.1-flash"
+        name: "DeepSeek-V4.1-Flash"
+        description: "[x0.11 credit] 已更新至 V4.1-Flash-1214最新版，支持1M上下文窗口，原生多模态"
         contextWindow: 1000000
         maxTokens: 128000
+        inputModalities: ["text", "image"]
+      - id: "cn:glm-5.4"
+        name: "GLM-5.4"
+        description: "[x0.69 credit] 原生多模态模型，擅长视觉理解与专业任务"
+        contextWindow: 1000000
+        maxTokens: 32768
+        inputModalities: ["text", "image"]
+      - id: "cn:glm-5.3"
+        name: "GLM-5.3"
+        description: "[x0.69 credit] 旗舰模型，擅长复杂软件工程与长程 Agent 任务"
+        contextWindow: 1000000
+        maxTokens: 64000
+        inputModalities: ["text", "image"]
+      - id: "cn:glm-5.3-flash"
+        name: "GLM-5.3-Flash"
+        description: "[x0.08 credit] 原生多模态模型，擅长视觉理解与专业任务"
+        contextWindow: 1000000
+        maxTokens: 131072
+        inputModalities: ["text", "image"]
+      - id: "cn:glm-5.2"
+        name: "GLM-5.2"
+        description: "[x0.79 credit] 1M 上下文，擅长长程任务"
+        contextWindow: 1000000
+        maxTokens: 64000
+        inputModalities: ["text", "image"]
+      - id: "cn:space-bunny"
+        name: "Space-Bunny"
+        description: "[x0.08 credit] 推理速度极快，编码能力强劲，并支持原生多模态输入的匿名大模型"
+        contextWindow: 1000000
+        maxTokens: 128000
+        inputModalities: ["text", "image"]
+      - id: "cn:minimax-m3.1-flash"
+        name: "MiniMax-M3.1-Flash"
+        description: "[x0.08 credit] 原生多模态，擅长office、agentic、编程任务，推理速度优异"
+        contextWindow: 1000000
+        maxTokens: 128000
+        inputModalities: ["text", "image"]
+      - id: "cn:kimi-k3.1-pro"
+        name: "Kimi-K3.1-Pro"
+        description: "[x0.97 credit] Kimi 全新旗舰模型，3万亿级参数。办公、代码、3D 创作与长程 Agent 能力全面升级。"
+        contextWindow: 1000000
+        maxTokens: 32000
+        inputModalities: ["text", "image"]
+      - id: "cn:kimi-k3-1"
+        name: "Kimi-K3"
+        description: "[x1.62 credit] 擅长处理复杂的长程自主任务，前端开发能力突出，同时在知识工作与科研推理上表现出色。"
+        contextWindow: 1000000
+        maxTokens: 32000
+        inputModalities: ["text", "image"]
+      - id: "cn:kimi-k2.8-preview"
+        name: "Kimi-K2.8-Preview"
+        description: "[x0.77 credit] 擅长处理复杂的长程自主任务，前端开发能力突出，同时在知识工作与科研推理上表现出色。"
+        contextWindow: 1000000
+        maxTokens: 64000
+        inputModalities: ["text", "image"]
+      - id: "cn:deepseek-v4-pro"
+        name: "DeepSeek-V4-Pro"
+        description: "[x0.51 credit] DeepSeek 旗舰模型，支持 1M 上下文窗口"
+        contextWindow: 1000000
+        maxTokens: 128000
+        inputModalities: ["text", "image"]
+      - id: "cn:step-5"
+        name: "Step-5"
+        description: "[x0.33 credit] 阶跃星辰新一代旗舰模型，高效完成复杂任务，擅长软件工程、专业办公与创意设计。"
+        contextWindow: 1000000
+        maxTokens: 64000
+        inputModalities: ["text", "image"]
+      - id: "cn:mimo-v2.6-pro"
+        name: "Xiaomi MiMo-V2.6-Pro"
+        description: "[x0.13 credit] 旗舰推理模型，面向专业、长程、复杂工作流，并兼顾科学研究、网络安全等高阶能力"
+        contextWindow: 1000000
+        maxTokens: 128000
+        inputModalities: ["text", "image"]
+      - id: "cn:hy4flash"
+        name: "Hy4 flash"
+        description: "[x0.03 credit] 更轻量、更高效的日常主力模型。适合日常办公等高频、规模化场景"
+        contextWindow: 960000
+        maxTokens: 64000
+        inputModalities: ["text", "image"]
 - id: agent-default-model
   config:
     provider: deepseek-official

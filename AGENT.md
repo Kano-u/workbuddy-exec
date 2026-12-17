@@ -1,10 +1,10 @@
-# AGENT.md — 给 Agent 的命令执行说明
+# AGENT.md
 
 你拿到了一个 WorkBuddy 沙箱的分享链接。只要能用 `curl`，你就能在这个云端沙箱里执行 shell 命令，不需要 SSH、私钥、ttyd 或额外客户端。
 
 ## 首选：EasyTier 直连（推荐，无 WAF）
 
-若本机已加入 EasyTier 虚拟网（云端 `10.26.26.4`，Windows `.2` 等），直接访问 `http://10.26.26.4:3000`，不需要分享链接、Cookie 或隧道：
+若本机已加入 EasyTier 虚拟网（云端 `10.26.26.4`，Windows `10.26.26..2` 等），直接访问 `http://10.26.26.4:3000`，不需要分享链接、Cookie 或隧道：
 
 ```bash
 BASE="http://10.26.26.4:3000"
@@ -121,7 +121,6 @@ curl -sS -b /tmp/wbexec.cookies -o local.bin \
 
 ## 注意
 
-- 分享链接等同于这个沙箱的 root 命令执行权限，不要在公开场合泄露。
 - 需要完整分享链接（包含 `?sharecode=...`）；缺少时会得到 `403 链接不完整`。
 - 本服务不提供交互式 TTY；依赖终端菜单/密码提示的程序请改用非交互参数。
 - 如果服务端设置了可选的 `WB_EXEC_TOKEN`，额外发送请求头 `X-Exec-Token: <token>` 即可。

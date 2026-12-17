@@ -4,6 +4,8 @@
 
 ## 现网部署
 
+> **2026-12-17 更新**：`dsh.kanou.ccwu.cc` / `ddsh.kanou.ccwu.cc` 等 `*.kanou.ccwu.cc` 子域名已全部关闭；dsh 入口统一为 EasyTier `http://10.26.26.4:3000/dsh/`。
+
 | 项 | 值 |
 | --- | --- |
 | 包 | `@deepseek-ai/dsh@0.3.0-rc.2`（要求 Node ≥ 24.22.3） |
