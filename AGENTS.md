@@ -17,12 +17,13 @@
 
 | 服务 | 首选（直连） | 备用（EasyTier） |
 | --- | --- | --- |
-| 控制接口 | `https://<sandbox>.app.workbuddy.host/__exec` | `http://10.26.26.4:3000/__exec` |
+| 控制接口 | `https://<sandbox>.app.workbuddy.host/__exec`（另有 `/__jobs`、`/__upload`、`/__download`、`/__pack`、`/__capabilities`、`/healthz`） | `http://10.26.26.4:3000/__exec` |
+| 浏览器工作台 | `https://<sandbox>.app.workbuddy.host/workbench/` | `http://10.26.26.4:3000/workbench/` |
 | dsh Web UI | `https://<sandbox>.app.workbuddy.host/dsh/` | `http://10.26.26.4:3000/dsh/` |
 | wb2api | `https://<sandbox>.app.workbuddy.host/v1`、`/panel/` | `http://10.26.26.4:3000/v1`、`/panel/` |
 | WeRSS（we-mp-rss） | `https://<sandbox>.app.workbuddy.host/`（登录 admin / env 中密码） | `http://10.26.26.4:3000/` |
 
-架构：wb-connect 提供 nginx（监听 3000 并按 `services/routes.d/*.conf` 路径路由）、Go `wbexec`（`127.0.0.1:3101` 控制面）与 Go `edge-helper`（`127.0.0.1:3102` 鉴权钩子）；dsh 上游 3080，wb2api 上游 7863，WeRSS 根路径 `/` 上游 8001（`ROOT_CONF_FILE` include，网关注入长期管理员 JWT（网关会剥离客户端 Authorization））；`/sw.js` 固定返回自销毁 worker。NextTodo 暂不部署。
+架构：wb-connect 提供 nginx（监听 3000 并按 `services/routes.d/*.conf` 路径路由）、Go `wbexec`（`127.0.0.1:3101` 控制面，含异步任务 `/__jobs` 与 SSE 日志）、Go `edge-helper`（`127.0.0.1:3102` 鉴权钩子）、`wbstack workbench-api`（`127.0.0.1:3103`，工作台只读 JSON）；dsh 上游 3080，wb2api 上游 7863，WeRSS 根路径 `/` 上游 8001（`ROOT_CONF_FILE` include，网关注入长期管理员 JWT（网关会剥离客户端 Authorization））；`/sw.js` 固定返回自销毁 worker；`/workbench/` 是静态工作台。配置由 `wbstack render` 生成版本哈希，`start`/`watch` 发现版本变化会自动热加载 nginx。NextTodo 暂不部署。本仓库服务均使用手写路由/钩子（不使用 `SERVICES_FILE` 服务清单）。
 
 ## 注意事项
 
@@ -30,6 +31,7 @@
 - EasyTier 只在直连确实不可用时启用，不要反向覆盖直连配置。
 - 本仓库只放服务配置（`services/`、`scripts/boot.sh`、`scripts/bootstrap.sh`、`stack.env.example`）；通用代码在 wb-connect。
 - 具体命令用法与 API 说明见 wb-connect 的 `connect/README.md`（客户端 `client/wbexec.py`）；部署细节见 `docs/architecture.md`。WeRSS 由 `services/we-mp-rss/start.sh` 渲染 `/workspace/etc/wemp-root.conf` 并拉起，应用目录 `/workspace/we-mp-rss`，环境 `/workspace/etc/wemp.env`。
+- 改 `routes.d/*.conf` 或 `hooks.json` 后运行 `wbstack reload`（或等 `boot.sh watch` 30s 自动热加载）；改端口、`WB_EXEC_TOKEN`、`SANDBOX_HOST`（决定 edge-helper cookie 名）等传给 wbexec/edge-helper 的环境变量后用 `wbstack restart`。新增配置项见本仓库 `stack.env.example` 与 wb-connect 的 `stack.env.example`（异步任务、上传上限、工作台 `WB_WORKBENCH_*`、日志轮转、诊断）。
 - 旧的 Python `combined_server.py` / `server.py` 已弃用；构建 wb-connect Go 二进制用 `bash /workspace/wb-connect/scripts/build-go.sh`。
 
 ## 部署与协作流程
@@ -50,4 +52,4 @@ python D:/2/wb-connect/client/wbexec.py --url "$LINK" --upload local.tgz --remot
 python D:/2/wb-connect/client/wbexec.py --url "$LINK" --download /tmp/x.tgz --output local.tgz
 ```
 
-控制接口 `/__exec`、`/__upload`、`/__download`、`/healthz` 由 wb-connect 提供；字段与 API 说明见 `D:/2/wb-connect/connect/README.md`。
+控制接口 `/__exec`、`/__jobs`、`/__upload`、`/__download`、`/__pack`、`/__capabilities`、`/healthz` 由 wb-connect 提供；长任务用 `/__jobs`（日志支持 `?follow=1` SSE），也可在 `/workbench/` 页面操作任务、上传下载与诊断。字段与 API 说明见 `D:/2/wb-connect/connect/README.md`。

@@ -6,14 +6,16 @@
 ```text
 公网 https://<SANDBOX_HOST>/...?sharecode=...
   ▼ WorkBuddy 分享网关（鉴权、WAF、Host 改写）
-  ▼ wb-connect: nginx :3000（数据面）+ wbexec 控制面 :3101 + edge-helper :3102
+  ▼ wb-connect: nginx :3000（数据面）+ wbexec 控制面 :3101 + edge-helper :3102 + workbench-api :3103
+  ├─ /__exec /__jobs /__upload /__download /__pack /__capabilities /healthz → wbexec :3101
+  ├─ /workbench/、/workbench/api/* → 静态工作台 + 只读 JSON（工作台 API）
   ├─ /dsh/*        → dsh :3080        （services/routes.d/dsh.conf）
   ├─ /              → we-mp-rss :8001   （services/we-mp-rss/start.sh）
   ├─ /panel/ /v1/  → wb2api :7863     （services/routes.d/wb2api.conf）
   └─ /_internal/*  → edge-helper 钩子 （services/hooks.json）
 ```
 
-完整架构见 [docs/architecture.md](docs/architecture.md)；通用网关、控制面 API、客户端在 wb-connect 仓库。
+完整架构见 [docs/architecture.md](docs/architecture.md)；通用网关、控制面 API、工作台、客户端在 wb-connect 仓库。
 
 ## 本仓库内容
 
@@ -38,7 +40,7 @@ SANDBOX_HOST=<sandbox>.app.workbuddy.host PUBLIC_SCHEME=https bash scripts/boots
 
 `bootstrap.sh` 会：
 1. 安装 nginx（`SKIP_INSTALL=1` 可跳过）；
-2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`WB_STATE_DIR`/`WEMP_*`；
+2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`WB_STATE_DIR`/`WB_WORKBENCH_BIND`/`WB_WORKBENCH_PORT`/`WEMP_*`；
 3. 缺少 wb-connect Go 二进制时调用 `/workspace/wb-connect/scripts/build-go.sh`；
 4. 调用 `scripts/boot.sh` 拉起 wb2api/dsh/WeRSS 上游并启动 wb-connect 栈。
 
@@ -50,14 +52,22 @@ WorkBuddy 发布 3000 端口时，启动命令用 `bash scripts/boot.sh watch`�
 WB_CONNECT_DIR=/workspace/wb-connect
 python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env start
 python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env status
+python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env health
+python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env diagnostics
 python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env check
+python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env reload
+python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env restart
 python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env stop
 python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env render
 python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env logs wbexec --lines 80
 ```
 
+- 改 `routes.d` / `hooks.json`：`reload` 热加载 nginx（校验失败保留旧配置）；`boot.sh watch` 每 30s 也会自动检测配置版本并热加载。
+- 改 `SANDBOX_HOST`、端口、`WB_EXEC_TOKEN`：`restart`（这些变量只在进程启动时读取）。
+- 日志按大小自动轮转（`WB_LOG_MAX_BYTES` / `WB_LOG_KEEP`）；`health`/`diagnostics` 输出结构化 JSON。
+
 渲染结果在 `WB_STATE_DIR`（默认 `/workspace/wb-connect/.state`）：
-`nginx.conf`、`rendered-routes.d/*.conf`、`hooks.json` 路径引用、pid 与日志。
+`nginx.conf`、`rendered-routes.d/*.conf`、`services-index.json`、`status.json`、pid 与日志。
 
 ## 配置
 
@@ -72,6 +82,7 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env logs wbexec
 | `WB_BIND:WB_PORT` | nginx 公网监听（WorkBuddy 转发到 3000） |
 | `WB_CONTROL_BIND:WB_CONTROL_PORT` | wb-connect wbexec 控制面（默认 `127.0.0.1:3101`） |
 | `EDGE_BIND:EDGE_PORT` | edge-helper（默认 `127.0.0.1:3102`） |
+| `WB_WORKBENCH_BIND:WB_WORKBENCH_PORT` | 工作台只读 JSON API（默认 `127.0.0.1:3103`） |
 | `WB_STATE_DIR` | 运行状态，默认 `/workspace/wb-connect/.state` |
 | `DSH_HOST:DSH_PORT` | dsh 上游，默认 `127.0.0.1:3080` |
 | `DSH_TOKEN_FILE` | dsh token，默认 `/workspace/dsh/web.token` |
@@ -80,6 +91,9 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env logs wbexec
 | `WB2API_API_KEY` | 可选；覆盖配置文件里的 `api_key` |
 
 路由片段支持占位符：`@@SANDBOX_HOST@@`、`@@PUBLIC_SCHEME@@`、`@@DSH_HOST@@`、`@@DSH_PORT@@`、`@@WB2API_HOST@@`、`@@WB2API_PORT@@` 等，配置里的任意 `KEY` 都可写成 `@@KEY@@`。
+
+异步任务、文件传输、工作台、日志轮转与诊断的可选配置项见 `stack.env.example`（默认值在 wb-connect）。
+本仓库服务使用手写路由/钩子，不配置 `SERVICES_FILE`（服务清单生成的路由无法表达 dsh 自动登录跳转、wb2api Authorization 注入和 WeRSS 根路径）。
 
 ## 验证
 
@@ -94,15 +108,16 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env status
 
 ## 调用示例
 
-控制接口由 wb-connect 提供（`/__exec`、`/__upload`、`/__download`），客户端在 wb-connect 的 `client/wbexec.py`：
+控制接口由 wb-connect 提供（`/__exec`、`/__jobs`、`/__upload`、`/__download`、`/__pack`、`/__capabilities`、`/healthz`），客户端在 wb-connect 的 `client/wbexec.py`（自动 gzip+base64 包装命令以绕过 WAF，并处理 Cookie、上传/下载续传）：
 
 ```bash
 LINK="https://<sandbox>.app.workbuddy.host/?sharecode=XXXX"
-BASE="${LINK%%\?*}"; BASE="${BASE%/}"
-curl -sS -c /tmp/wb.cookies "$LINK" >/dev/null
-curl -sS -b /tmp/wb.cookies -H 'Content-Type: application/json' \
-  -d '{"cmd":"uname -a && ls -la /workspace"}' "$BASE/__exec"
+python D:/2/wb-connect/client/wbexec.py --url "$LINK" -- "uname -a && ls -la /workspace"
+python D:/2/wb-connect/client/wbexec.py --url "$LINK" --upload local.tgz --remote /tmp/local.tgz
+python D:/2/wb-connect/client/wbexec.py --url "$LINK" --download /tmp/x.tgz --output local.tgz
 ```
+
+浏览器访问 `https://<sandbox>.app.workbuddy.host/workbench/` 可使用工作台（服务状态、异步任务与 SSE 日志、上传下载、诊断）。长任务可直接调用 `/__jobs`，API 见 `D:/2/wb-connect/connect/README.md`。
 
 ## 安全说明
 

@@ -83,6 +83,8 @@ WB_MAX_TIMEOUT=600
 WB_MAX_OUTPUT=262144
 EDGE_BIND=127.0.0.1
 EDGE_PORT=3102
+WB_WORKBENCH_BIND=127.0.0.1
+WB_WORKBENCH_PORT=3103
 SANDBOX_HOST=$SANDBOX_HOST
 PUBLIC_SCHEME=$PUBLIC_SCHEME
 
@@ -109,6 +111,8 @@ else
     "ROUTES_DIR=$ROOT_DIR/services/routes.d" \
     "EDGE_HOOKS_FILE=$ROOT_DIR/services/hooks.json" \
     "WB_STATE_DIR=$WB_CONNECT_DIR/.state" \
+    "WB_WORKBENCH_BIND=127.0.0.1" \
+    "WB_WORKBENCH_PORT=3103" \
     "WEMP_APP_DIR=/workspace/we-mp-rss" \
     "WEMP_ENV_FILE=/workspace/etc/wemp.env"; do
     key="${line%%=*}"

@@ -8,6 +8,7 @@ wb-connect（通用基础设施）                 wbexec（本仓库，服务�
   nginx 数据面 + wbexec 控制面               services/routes.d/dsh.conf
   edge-helper 钩子引擎          ◄──────────  services/routes.d/wb2api.conf
   wbstack 渲染/启动/看护                      services/hooks.json
+  workbench 页面 + 只读 API                   services/we-mp-rss/start.sh
                                             scripts/boot.sh / bootstrap.sh
                                             stack.env.example
 ```
@@ -21,10 +22,14 @@ wb-connect（通用基础设施）                 wbexec（本仓库，服务�
   │ :3000
   ▼
 nginx（wb-connect 提供，唯一公网端口）
-  ├─ /、/__exec、/__upload、/__download、/healthz → wb-connect wbexec :3101
-  ├─ /sw.js                                         → 自销毁 Service Worker
+  ├─ /、/__exec、/__jobs、/__upload、/__download、/__pack、/__capabilities、/healthz
+  │                                            → wb-connect wbexec :3101
+  ├─ /workbench/                               → 静态工作台页面（wb-connect edge/workbench）
+  ├─ /workbench/api/*                          → wbstack workbench-api :3103（只读 JSON）
+  ├─ /sw.js                                    → 自销毁 Service Worker
   ├─ /dsh/*        → 127.0.0.1:3080  dsh（services/routes.d/dsh.conf，自动登录 + WS/SSE）
   ├─ /panel/* /v1/*→ 127.0.0.1:7863  wb2api（services/routes.d/wb2api.conf）
+  ├─ /              → 127.0.0.1:8001  WeRSS（ROOT_CONF_FILE include，注入管理员 JWT）
   ├─ /_internal/dsh-auth   → edge-helper :3102（cookie-login 钩子，读 /workspace/dsh/web.token）
   ├─ /_internal/wb2api-key → edge-helper :3102（json-header 钩子，读 /workspace/wb2api/config.json）
   └─ 其余 → 404
@@ -32,6 +37,7 @@ nginx（wb-connect 提供，唯一公网端口）
 上游服务（本仓库 scripts/boot.sh 按需拉起）：
   wb2api  /workspace/wb2api/wb2api      → 127.0.0.1:7863
   dsh     /workspace/dsh/start-web.sh   → 127.0.0.1:3080
+  WeRSS   /workspace/we-mp-rss/start.sh → 127.0.0.1:8001（由 services/we-mp-rss/start.sh 看护）
 ```
 
 ## 2. 目录
@@ -41,9 +47,10 @@ nginx（wb-connect 提供，唯一公网端口）
 | `services/routes.d/dsh.conf` | `/dsh` → `/dsh/`、自动登录 `auth_request`、流式/WS 转发到 dsh；使用 `@@DSH_HOST@@`、`@@DSH_PORT@@`、`@@SANDBOX_HOST@@`、`@@PUBLIC_SCHEME@@` 占位符 |
 | `services/routes.d/wb2api.conf` | `/panel` 重定向、`/panel/`、`/v1`、`/v1/` 转发到 wb2api；注入本地 `api_key` 覆盖客户端 `Authorization` |
 | `services/hooks.json` | 声明 `/_internal/dsh-auth`（cookie-login）与 `/_internal/wb2api-key`（json-header） |
-| `scripts/boot.sh` | 拉起 wb2api/dsh 上游，再调用 `$WB_CONNECT_DIR/bin/wbstack start`；`watch` 模式用于发布 3000 端口保活 |
+| `services/we-mp-rss/start.sh` | 渲染根路径 include（`/workspace/etc/wemp-root.conf`，注入长期管理员 JWT）并拉起 WeRSS（`127.0.0.1:8001`） |
+| `scripts/boot.sh` | 拉起 wb2api/dsh/WeRSS 上游，再调用 `$WB_CONNECT_DIR/bin/wbstack start`；`watch` 模式用于发布 3000 端口保活（30s 周期，配置变化自动热加载） |
 | `scripts/bootstrap.sh` | 安装 nginx（可跳过）、写 `/workspace/etc/wb.env`、构建 wb-connect Go 二进制、调用 boot.sh |
-| `stack.env.example` | 完整配置模板（通用 + dsh/wb2api） |
+| `stack.env.example` | 完整配置模板（通用 + 异步任务/上传/工作台/诊断 + dsh/wb2api/WeRSS） |
 
 ## 3. 配置
 
@@ -62,6 +69,8 @@ WB_CONTROL_BIND=127.0.0.1
 WB_CONTROL_PORT=3101
 EDGE_BIND=127.0.0.1
 EDGE_PORT=3102
+WB_WORKBENCH_BIND=127.0.0.1
+WB_WORKBENCH_PORT=3103
 WB_STATE_DIR=/workspace/wb-connect/.state
 
 DSH_HOST=127.0.0.1
@@ -70,9 +79,16 @@ DSH_TOKEN_FILE=/workspace/dsh/web.token
 WB2API_HOST=127.0.0.1
 WB2API_PORT=7863
 WB2API_CONFIG=/workspace/wb2api/config.json
+
+WEMP_APP_DIR=/workspace/we-mp-rss
+WEMP_ENV_FILE=/workspace/etc/wemp.env
+ROOT_CONF_FILE=/workspace/etc/wemp-root.conf
 ```
 
 `wb-connect/bin/wbstack` 会用配置里所有 `KEY` 渲染 `ROUTES_DIR/*.conf` 中的 `@@KEY@@` 占位符，再启动 nginx。
+异步任务（`WB_MAX_JOBS`/`WB_JOB_TIMEOUT` 等）、上传上限、日志轮转与诊断阈值等可选键见 `stack.env.example`。
+本仓库服务不使用 `SERVICES_FILE` 服务清单：dsh/wb2api 需要手写路由中的自动登录、Authorization 注入与跳转，
+WeRSS 占用根路径 `/`，服务清单生成的通用路由无法表达这些行为。
 
 ## 4. 鉴权与 Host
 
@@ -99,9 +115,19 @@ bash scripts/boot.sh watch
 
 # 管理 wb-connect 栈
 python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env status
+python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env health
+python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env diagnostics
 python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env check
+python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env reload
+python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env restart
 python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env stop
 ```
+
+- 改路由片段/钩子用 `reload`；改 `SANDBOX_HOST`、端口、`WB_EXEC_TOKEN` 等进程环境变量用 `restart`。
+- `wbstack start` 幂等，`boot.sh watch` 每 30s 调用它，配置版本变化时自动热加载并轮转日志。
+- 日志写入 `WB_STATE_DIR/{nginx-access,nginx-error,wbexec,edge,workbench}.log`，按大小轮转。
+- 浏览器工作台：`https://<SANDBOX_HOST>/workbench/`（服务状态、任务/SSE 日志、上传下载、诊断）；
+  `workbench-api` 监听 `127.0.0.1:3103`，nginx `/workbench/api/*` 转发，配置版本头带 `X-WB-Config`。
 
 验证配置渲染：
 
@@ -110,5 +136,6 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env render
 nginx -t -c "$WB_STATE_DIR/nginx.conf"
 ```
 
-控制面 `/__exec`、`/__upload`、`/__download` 的 API 与客户端见 wb-connect 仓库：
-`client/wbexec.py`、`connect/README.md`、`docs/architecture.md`。
+控制面 `/__exec`、`/__jobs`、`/__upload`、`/__download`、`/__pack`、`/__capabilities`、`/healthz` 的 API 与客户端见 wb-connect 仓库：
+`client/wbexec.py`、`connect/README.md`、`docs/architecture.md`。远程命令请使用 `client/wbexec.py`
+（自动 gzip+base64 包装绕过 WAF，支持异步任务、上传下载续传）。
