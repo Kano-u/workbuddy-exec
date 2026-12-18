@@ -100,6 +100,12 @@ WB2API_CONFIG=/workspace/wb2api/config.json
 WEMP_APP_DIR=/workspace/we-mp-rss
 WEMP_ENV_FILE=/workspace/etc/wemp.env
 
+# Beszel hub：/beszel/* -> BESZEL_HOST:BESZEL_PORT（路由见 services/routes.d/beszel.conf）
+BESZEL_HOST=127.0.0.1
+BESZEL_PORT=8090
+BESZEL_APP_DIR=/workspace/beszel
+BESZEL_ENV_FILE=/workspace/etc/beszel.env
+
 WB_STATE_DIR=$WB_CONNECT_DIR/.state
 PYTHON_BIN=$PYTHON_BIN
 NGINX_BIN=nginx
@@ -116,7 +122,11 @@ else
     "WB_WORKBENCH_BIND=127.0.0.1" \
     "WB_WORKBENCH_PORT=3103" \
     "WEMP_APP_DIR=/workspace/we-mp-rss" \
-    "WEMP_ENV_FILE=/workspace/etc/wemp.env"; do
+    "WEMP_ENV_FILE=/workspace/etc/wemp.env" \
+    "BESZEL_HOST=127.0.0.1" \
+    "BESZEL_PORT=8090" \
+    "BESZEL_APP_DIR=/workspace/beszel" \
+    "BESZEL_ENV_FILE=/workspace/etc/beszel.env"; do
     key="${line%%=*}"
     if ! grep -q "^$key=" "$CONFIG"; then
       echo "$line" >>"$CONFIG"

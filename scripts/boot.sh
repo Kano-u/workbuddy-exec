@@ -73,6 +73,10 @@ ensure_upstreams() {
       echo "ROOT_CONF_FILE=/workspace/etc/wemp-root.conf" >>"$CONFIG"
     fi
   fi
+  local beszel_start="$ROOT_DIR/services/beszel/start.sh"
+  if [[ -f "$beszel_start" ]]; then
+    bash "$beszel_start" || true
+  fi
 }
 
 ensure_stack() {

@@ -19,6 +19,14 @@
       "route": {"mode": "manual"}
     },
     {
+      "name": "beszel",
+      "title": "Beszel",
+      "public_paths": ["/beszel/"],
+      "upstream": "127.0.0.1:8090",
+      "websocket": false,
+      "route": {"mode": "manual"}
+    },
+    {
       "name": "weress",
       "title": "WeRSS",
       "public_paths": ["/"],

@@ -10,6 +10,7 @@
   ├─ /__exec /__jobs /__upload /__download /__pack /__capabilities /healthz → wbexec :3101
   ├─ /workbench/、/workbench/api/* → 静态工作台 + 只读 JSON（工作台 API）
   ├─ /dsh/*        → dsh :3080        （services/routes.d/dsh.conf）
+  ├─ /beszel/      → Beszel hub :8090 （services/routes.d/beszel.conf）
   ├─ /              → we-mp-rss :8001   （services/we-mp-rss/start.sh）
   ├─ /panel/ /v1/  → wb2api :7863     （services/routes.d/wb2api.conf）
   └─ /_internal/*  → edge-helper 钩子 （services/hooks.json）
@@ -23,12 +24,14 @@
 | --- | --- |
 | `services/routes.d/dsh.conf` | `/dsh` 自动登录、WebSocket/SSE 反向代理到 dsh |
 | `services/routes.d/wb2api.conf` | `/panel/`、`/v1/` 反向代理，注入本地 wb2api `api_key` |
+| `services/routes.d/beszel.conf` | `/beszel/*` 反向代理到 Beszel hub（剥离子路径），WebSocket 转发 |
 | `services/hooks.json` | 通用 edge-helper 钩子：dsh `cookie-login`、wb2api `json-header` |
 | `services/services.json` | schema 2 服务目录（全部 `route.mode=manual`），供 `/workbench/` 服务入口展示；不生成路由 |
 | `services/we-mp-rss/start.sh` | 渲染根路径 nginx include（注入长期管理员 JWT）并拉起 WeRSS（`127.0.0.1:8001`） |
+| `services/beszel/start.sh` | 拉起 Beszel hub（`127.0.0.1:8090`，`APP_URL=/beszel/` + `AUTO_LOGIN`） |
 | `scripts/boot.sh` | 拉起 wb2api/dsh/WeRSS 上游，再启动 wb-connect 栈；`watch` 用于保活 |
 | `scripts/bootstrap.sh` | 安装 nginx、写 `/workspace/etc/wb.env`、构建 wb-connect 二进制并启动 |
-| `stack.env.example` | 配置模板（通用 + dsh/wb2api/WeRSS） |
+| `stack.env.example` | 配置模板（通用 + dsh/wb2api/WeRSS/Beszel） |
 
 ## 部署
 
@@ -43,7 +46,7 @@ SANDBOX_HOST=<sandbox>.app.workbuddy.host PUBLIC_SCHEME=https bash scripts/boots
 
 `bootstrap.sh` 会：
 1. 安装 nginx（`SKIP_INSTALL=1` 可跳过）；
-2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`SERVICES_FILE`/`WB_STATE_DIR`/`WB_WORKBENCH_BIND`/`WB_WORKBENCH_PORT`/`WEMP_*`；
+2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`SERVICES_FILE`/`WB_STATE_DIR`/`WB_WORKBENCH_BIND`/`WB_WORKBENCH_PORT`/`WEMP_*`/`BESZEL_*`；
 3. 缺少 wb-connect Go 二进制时调用 `/workspace/wb-connect/scripts/build-go.sh`；
 4. 调用 `scripts/boot.sh` 拉起 wb2api/dsh/WeRSS 上游并启动 wb-connect 栈。
 
@@ -93,6 +96,8 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env logs wbexec
 | `WB2API_HOST:WB2API_PORT` | wb2api 上游，默认 `127.0.0.1:7863` |
 | `WB2API_CONFIG` | wb2api 配置（读取 `api_key`），默认 `/workspace/wb2api/config.json` |
 | `WB2API_API_KEY` | 可选；覆盖配置文件里的 `api_key` |
+| `BESZEL_HOST:BESZEL_PORT` | Beszel hub 上游，默认 `127.0.0.1:8090` |
+| `BESZEL_APP_DIR` / `BESZEL_ENV_FILE` | Beszel 目录与管理员环境文件，默认 `/workspace/beszel`、`/workspace/etc/beszel.env` |
 
 路由片段支持占位符：`@@SANDBOX_HOST@@`、`@@PUBLIC_SCHEME@@`、`@@DSH_HOST@@`、`@@DSH_PORT@@`、`@@WB2API_HOST@@`、`@@WB2API_PORT@@` 等，配置里的任意 `KEY` 都可写成 `@@KEY@@`。
 
