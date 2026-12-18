@@ -47,6 +47,7 @@ nginx（wb-connect 提供，唯一公网端口）
 | `services/routes.d/dsh.conf` | `/dsh` → `/dsh/`、自动登录 `auth_request`、流式/WS 转发到 dsh；使用 `@@DSH_HOST@@`、`@@DSH_PORT@@`、`@@SANDBOX_HOST@@`、`@@PUBLIC_SCHEME@@` 占位符 |
 | `services/routes.d/wb2api.conf` | `/panel` 重定向、`/panel/`、`/v1`、`/v1/` 转发到 wb2api；注入本地 `api_key` 覆盖客户端 `Authorization` |
 | `services/hooks.json` | 声明 `/_internal/dsh-auth`（cookie-login）与 `/_internal/wb2api-key`（json-header） |
+| `services/services.json` | schema 2 服务目录：dsh、wb2api、WeRSS 以 `route.mode=manual` 登记，仅用于工作台展示 |
 | `services/we-mp-rss/start.sh` | 渲染根路径 include（`/workspace/etc/wemp-root.conf`，注入长期管理员 JWT）并拉起 WeRSS（`127.0.0.1:8001`） |
 | `scripts/boot.sh` | 拉起 wb2api/dsh/WeRSS 上游，再调用 `$WB_CONNECT_DIR/bin/wbstack start`；`watch` 模式用于发布 3000 端口保活（30s 周期，配置变化自动热加载） |
 | `scripts/bootstrap.sh` | 安装 nginx（可跳过）、写 `/workspace/etc/wb.env`、构建 wb-connect Go 二进制、调用 boot.sh |
@@ -60,6 +61,7 @@ nginx（wb-connect 提供，唯一公网端口）
 WB_CONNECT_DIR=/workspace/wb-connect
 ROUTES_DIR=/workspace/workbuddy-exec/services/routes.d
 EDGE_HOOKS_FILE=/workspace/workbuddy-exec/services/hooks.json
+SERVICES_FILE=/workspace/workbuddy-exec/services/services.json
 
 SANDBOX_HOST=<sandbox>.app.workbuddy.host
 PUBLIC_SCHEME=https
@@ -87,8 +89,10 @@ ROOT_CONF_FILE=/workspace/etc/wemp-root.conf
 
 `wb-connect/bin/wbstack` 会用配置里所有 `KEY` 渲染 `ROUTES_DIR/*.conf` 中的 `@@KEY@@` 占位符，再启动 nginx。
 异步任务（`WB_MAX_JOBS`/`WB_JOB_TIMEOUT` 等）、上传上限、日志轮转与诊断阈值等可选键见 `stack.env.example`。
-本仓库服务不使用 `SERVICES_FILE` 服务清单：dsh/wb2api 需要手写路由中的自动登录、Authorization 注入与跳转，
-WeRSS 占用根路径 `/`，服务清单生成的通用路由无法表达这些行为。
+`services/services.json`（schema 2）中的三个服务全部使用 `route.mode=manual`：dsh/wb2api 需要手写路由里的
+自动登录、Authorization 注入与跳转，WeRSS 占用根路径 `/` 并由 `ROOT_CONF_FILE` 提供路由。`manual` 条目
+只写入 `services-index.json` 供 `/workbench/` 展示，不生成 `rendered-services.d/*.conf`；现有路由与行为不变。
+升级时先更新 `wb-connect`，再让本仓库的 `SERVICES_FILE` 指向 schema 2 清单；旧版 wb-connect 不支持 schema 2。
 
 ## 4. 鉴权与 Host
 

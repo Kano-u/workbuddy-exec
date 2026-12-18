@@ -24,6 +24,7 @@
 | `services/routes.d/dsh.conf` | `/dsh` 自动登录、WebSocket/SSE 反向代理到 dsh |
 | `services/routes.d/wb2api.conf` | `/panel/`、`/v1/` 反向代理，注入本地 wb2api `api_key` |
 | `services/hooks.json` | 通用 edge-helper 钩子：dsh `cookie-login`、wb2api `json-header` |
+| `services/services.json` | schema 2 服务目录（全部 `route.mode=manual`），供 `/workbench/` 服务入口展示；不生成路由 |
 | `services/we-mp-rss/start.sh` | 渲染根路径 nginx include（注入长期管理员 JWT）并拉起 WeRSS（`127.0.0.1:8001`） |
 | `scripts/boot.sh` | 拉起 wb2api/dsh/WeRSS 上游，再启动 wb-connect 栈；`watch` 用于保活 |
 | `scripts/bootstrap.sh` | 安装 nginx、写 `/workspace/etc/wb.env`、构建 wb-connect 二进制并启动 |
@@ -32,6 +33,8 @@
 ## 部署
 
 前提：`wb-connect` 已放在 `/workspace/wb-connect`（或配置 `WB_CONNECT_DIR`）。
+升级顺序：先更新 `wb-connect`（使 `SERVICES_FILE` 支持 schema 2 与 `route.mode=manual`），再更新本仓库的
+`services/services.json` / `SERVICES_FILE`；旧版 wb-connect 会拒绝 schema 2 清单。
 
 ```bash
 cd /workspace/workbuddy-exec
@@ -40,7 +43,7 @@ SANDBOX_HOST=<sandbox>.app.workbuddy.host PUBLIC_SCHEME=https bash scripts/boots
 
 `bootstrap.sh` 会：
 1. 安装 nginx（`SKIP_INSTALL=1` 可跳过）；
-2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`WB_STATE_DIR`/`WB_WORKBENCH_BIND`/`WB_WORKBENCH_PORT`/`WEMP_*`；
+2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`SERVICES_FILE`/`WB_STATE_DIR`/`WB_WORKBENCH_BIND`/`WB_WORKBENCH_PORT`/`WEMP_*`；
 3. 缺少 wb-connect Go 二进制时调用 `/workspace/wb-connect/scripts/build-go.sh`；
 4. 调用 `scripts/boot.sh` 拉起 wb2api/dsh/WeRSS 上游并启动 wb-connect 栈。
 
@@ -78,6 +81,7 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env logs wbexec
 | `WB_CONNECT_DIR` | wb-connect 仓库位置，默认 `/workspace/wb-connect` |
 | `ROUTES_DIR` | 本仓库路由片段目录，指向 `/workspace/workbuddy-exec/services/routes.d` |
 | `EDGE_HOOKS_FILE` | 本仓库钩子文件，指向 `/workspace/workbuddy-exec/services/hooks.json` |
+| `SERVICES_FILE` | 本仓库服务清单，指向 `/workspace/workbuddy-exec/services/services.json`（`manual` 目录，仅工作台展示） |
 | `SANDBOX_HOST` / `PUBLIC_SCHEME` | 对外域名与协议；渲染进路由的 Host 与跳转基准 |
 | `WB_BIND:WB_PORT` | nginx 公网监听（WorkBuddy 转发到 3000） |
 | `WB_CONTROL_BIND:WB_CONTROL_PORT` | wb-connect wbexec 控制面（默认 `127.0.0.1:3101`） |
@@ -92,8 +96,9 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env logs wbexec
 
 路由片段支持占位符：`@@SANDBOX_HOST@@`、`@@PUBLIC_SCHEME@@`、`@@DSH_HOST@@`、`@@DSH_PORT@@`、`@@WB2API_HOST@@`、`@@WB2API_PORT@@` 等，配置里的任意 `KEY` 都可写成 `@@KEY@@`。
 
+`services/services.json` 使用 wb-connect schema 2，三个现有服务均以 `route.mode=manual` 登记，路由仍由
+`services/routes.d/*.conf` 与 `ROOT_CONF_FILE` 提供；清单只用于 `/workbench/` 的服务入口展示，不生成 nginx 配置。
 异步任务、文件传输、工作台、日志轮转与诊断的可选配置项见 `stack.env.example`（默认值在 wb-connect）。
-本仓库服务使用手写路由/钩子，不配置 `SERVICES_FILE`（服务清单生成的路由无法表达 dsh 自动登录跳转、wb2api Authorization 注入和 WeRSS 根路径）。
 
 ## 验证
 

@@ -1,0 +1,29 @@
+{
+  "schema": 2,
+  "services": [
+    {
+      "name": "dsh",
+      "title": "dsh",
+      "public_paths": ["/dsh/"],
+      "upstream": "127.0.0.1:3080",
+      "websocket": true,
+      "auth": {"hook": "/_internal/dsh-auth"},
+      "route": {"mode": "manual"}
+    },
+    {
+      "name": "wb2api",
+      "title": "wb2api",
+      "public_paths": ["/panel/", "/v1/"],
+      "upstream": "127.0.0.1:7863",
+      "auth": {"hook": "/_internal/wb2api-key"},
+      "route": {"mode": "manual"}
+    },
+    {
+      "name": "weress",
+      "title": "WeRSS",
+      "public_paths": ["/"],
+      "upstream": "127.0.0.1:8001",
+      "route": {"mode": "manual"}
+    }
+  ]
+}
