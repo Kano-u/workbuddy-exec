@@ -1,6 +1,6 @@
 # workbuddy-exec（wbexec）— 服务配置仓库
 
-本仓库是 **WorkBuddy 沙箱的服务部署层**：描述同一沙箱里要部署哪些应用（dsh、wb2api、WeRSS、Beszel、Homepage 等）以及它们的 nginx 路由与鉴权钩子。
+本仓库是 **WorkBuddy 沙箱的服务部署层**：描述同一沙箱里要部署哪些应用（dsh、wb2api、Beszel、Homepage 等）以及它们的 nginx 路由与鉴权钩子。
 通用反向代理、控制面与钩子引擎在独立仓库 **`wb-connect`**（默认 `/workspace/wb-connect`）。
 
 ```text
@@ -12,7 +12,6 @@
   ├─ /dsh/*        → dsh :3080        （services/routes.d/dsh.conf）
   ├─ /beszel/      → Beszel hub :8090 （services/routes.d/beszel.conf）
   ├─ /homepage/    → Homepage :3005    （services/routes.d/homepage.conf，basePath=/homepage）
-  ├─ /              → we-mp-rss :8001   （services/we-mp-rss/start.sh）
   ├─ /panel/ /v1/  → wb2api :7863     （services/routes.d/wb2api.conf）
   └─ /_internal/*  → edge-helper 钩子 （services/hooks.json）
 ```
@@ -28,14 +27,13 @@
 | `services/routes.d/beszel.conf` | `/beszel/*` 反向代理到 Beszel hub（剥离子路径），WebSocket 转发 |
 | `services/hooks.json` | 通用 edge-helper 钩子：dsh `cookie-login`、wb2api `json-header` |
 | `services/services.json` | schema 2 服务目录（全部 `route.mode=manual`），供 `/workbench/` 服务入口展示；不生成路由 |
-| `services/we-mp-rss/start.sh` | 渲染根路径 nginx include（注入长期管理员 JWT）并拉起 WeRSS（`127.0.0.1:8001`） |
 | `services/beszel/start.sh` | 拉起 Beszel hub（`127.0.0.1:8090`，`APP_URL=/beszel/` + `AUTO_LOGIN`） |
 | `services/homepage/start.sh` | 拉起 Homepage（`127.0.0.1:3005`，Next.js standalone，`basePath=/homepage`），首次启动复制 `config/` 缺失配置 |
 | `services/homepage/build.sh` | 沙箱内构建 Homepage v2.10.0（应用 `homepage-basepath.patch`）到 `/workspace/homepage/app` |
 | `services/routes.d/homepage.conf` | `/homepage` → `/homepage/`、`/homepage/*` 保留前缀反代到 Homepage（Next.js basePath） |
-| `scripts/boot.sh` | 拉起 wb2api/dsh/WeRSS 上游，再启动 wb-connect 栈；`watch` 用于保活 |
+| `scripts/boot.sh` | 拉起 wb2api/dsh 上游，再启动 wb-connect 栈；`watch` 用于保活 |
 | `scripts/bootstrap.sh` | 安装 nginx、写 `/workspace/etc/wb.env`、构建 wb-connect 二进制并启动 |
-| `stack.env.example` | 配置模板（通用 + dsh/wb2api/WeRSS/Beszel/Homepage） |
+| `stack.env.example` | 配置模板（通用 + dsh/wb2api/Beszel/Homepage） |
 
 ## 部署
 
@@ -50,9 +48,9 @@ SANDBOX_HOST=<sandbox>.app.workbuddy.host PUBLIC_SCHEME=https bash scripts/boots
 
 `bootstrap.sh` 会：
 1. 安装 nginx（`SKIP_INSTALL=1` 可跳过）；
-2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`SERVICES_FILE`/`WB_STATE_DIR`/`WB_WORKBENCH_BIND`/`WB_WORKBENCH_PORT`/`WEMP_*`/`BESZEL_*`/`HOMEPAGE_*`；
+2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`SERVICES_FILE`/`WB_STATE_DIR`/`WB_WORKBENCH_BIND`/`WB_WORKBENCH_PORT`/`BESZEL_*`/`HOMEPAGE_*`；
 3. 缺少 wb-connect Go 二进制时调用 `/workspace/wb-connect/scripts/build-go.sh`；
-4. 调用 `scripts/boot.sh` 拉起 wb2api/dsh/WeRSS 上游并启动 wb-connect 栈。
+4. 调用 `scripts/boot.sh` 拉起 wb2api/dsh 上游并启动 wb-connect 栈。
 
 WorkBuddy 发布 3000 端口时，启动命令用 `bash scripts/boot.sh watch`。
 
@@ -107,8 +105,8 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env logs wbexec
 
 路由片段支持占位符：`@@SANDBOX_HOST@@`、`@@PUBLIC_SCHEME@@`、`@@DSH_HOST@@`、`@@DSH_PORT@@`、`@@WB2API_HOST@@`、`@@WB2API_PORT@@` 等，配置里的任意 `KEY` 都可写成 `@@KEY@@`。
 
-`services/services.json` 使用 wb-connect schema 2，五个现有服务（dsh、wb2api、WeRSS、Beszel、Homepage）均以 `route.mode=manual` 登记，路由仍由
-`services/routes.d/*.conf` 与 `ROOT_CONF_FILE` 提供；清单只用于 `/workbench/` 的服务入口展示，不生成 nginx 配置。
+`services/services.json` 使用 wb-connect schema 2，四个现有服务（dsh、wb2api、Beszel、Homepage）均以 `route.mode=manual` 登记，路由仍由
+`services/routes.d/*.conf` 提供；清单只用于 `/workbench/` 的服务入口展示，不生成 nginx 配置。
 异步任务、文件传输、显式目录导出（`WB_SNAPSHOT_TIMEOUT`）、项目目录同步（`WB_SYNC_TIMEOUT`、`WB_SYNC_RCLONE_CONFIG`）、工作台、日志轮转与诊断的可选配置项见 `stack.env.example`（默认值在 wb-connect）。
 
 ## 验证

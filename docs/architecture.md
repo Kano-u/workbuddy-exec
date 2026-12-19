@@ -9,8 +9,7 @@ wb-connect（通用基础设施）                 wbexec（本仓库，服务�
   edge-helper 钩子引擎          ◄──────────  services/routes.d/wb2api.conf
                                             services/routes.d/beszel.conf
   wbstack 渲染/启动/看护                      services/hooks.json
-  workbench 页面 + 只读 API                   services/we-mp-rss/start.sh
-                                            services/beszel/start.sh
+  workbench 页面 + 只读 API                   services/beszel/start.sh
                                             scripts/boot.sh / bootstrap.sh
                                             stack.env.example
 ```
@@ -24,7 +23,7 @@ wb-connect（通用基础设施）                 wbexec（本仓库，服务�
   │ :3000
   ▼
 nginx（wb-connect 提供，唯一公网端口）
-  ├─ /、/__exec、/__jobs、/__upload、/__download、/__pack、/__export、/__sync、/__capabilities、/healthz
+  ├─ /__exec、/__jobs、/__upload、/__download、/__pack、/__export、/__sync、/__capabilities、/healthz
   │                                            → wb-connect wbexec :3101
   ├─ /workbench/                               → 静态工作台页面（wb-connect edge/workbench）
   ├─ /workbench/api/*                          → wbstack workbench-api :3103（只读 JSON）
@@ -33,7 +32,7 @@ nginx（wb-connect 提供，唯一公网端口）
   ├─ /panel/* /v1/*→ 127.0.0.1:7863  wb2api（services/routes.d/wb2api.conf）
   ├─ /beszel/*     → 127.0.0.1:8090  Beszel hub（services/routes.d/beszel.conf，剥离 /beszel 前缀）
   ├─ /homepage/*   → 127.0.0.1:3005  Homepage（services/routes.d/homepage.conf，Next.js basePath=/homepage，保留前缀）
-  ├─ /              → 127.0.0.1:8001  WeRSS（ROOT_CONF_FILE include，注入管理员 JWT）
+  ├─ /              → JSON 404（ROOT_CONF_FILE include，未部署根路径应用时的默认兜底）
   ├─ /_internal/dsh-auth   → edge-helper :3102（cookie-login 钩子，读 /workspace/dsh/web.token）
   ├─ /_internal/wb2api-key → edge-helper :3102（json-header 钩子，读 /workspace/wb2api/config.json）
   └─ 其余 → 404
@@ -41,7 +40,6 @@ nginx（wb-connect 提供，唯一公网端口）
 上游服务（本仓库 scripts/boot.sh 按需拉起）：
   wb2api  /workspace/wb2api/wb2api      → 127.0.0.1:7863
   dsh     /workspace/dsh/start-web.sh   → 127.0.0.1:3080
-  WeRSS   /workspace/we-mp-rss/start.sh → 127.0.0.1:8001（由 services/we-mp-rss/start.sh 看护）
   Beszel  /workspace/beszel/beszel      → 127.0.0.1:8090（由 services/beszel/start.sh 看护）
   Homepage /workspace/homepage/app/server.js → 127.0.0.1:3005（由 services/homepage/start.sh 看护）
 ```
@@ -57,13 +55,12 @@ nginx（wb-connect 提供，唯一公网端口）
 | `services/homepage/build.sh` | 在沙箱内从 v2.10.0 源码打补丁（`homepage-basepath.patch`，`basePath=/homepage`）并 `pnpm build`，产物落到 `/workspace/homepage/app` |
 | `services/routes.d/homepage.conf` | `/homepage` → `/homepage/`、`/homepage/*` 保留前缀转发到 Homepage（Next.js basePath 需要完整前缀） |
 | `services/hooks.json` | 声明 `/_internal/dsh-auth`（cookie-login）与 `/_internal/wb2api-key`（json-header） |
-| `services/services.json` | schema 2 服务目录：dsh、wb2api、WeRSS、Beszel、Homepage 以 `route.mode=manual` 登记，仅用于工作台展示 |
-| `services/we-mp-rss/start.sh` | 渲染根路径 include（`/workspace/etc/wemp-root.conf`，注入长期管理员 JWT）并拉起 WeRSS（`127.0.0.1:8001`） |
+| `services/services.json` | schema 2 服务目录：dsh、wb2api、Beszel、Homepage 以 `route.mode=manual` 登记，仅用于工作台展示 |
 | `services/beszel/start.sh` | 拉起 Beszel hub（`beszel serve --http 127.0.0.1:8090`）；`APP_URL` 指向 `/beszel/`，`AUTO_LOGIN` 自动登录唯一管理员 |
 | `services/routes.d/beszel.conf` | `/beszel` → `/beszel/`、`/beszel/*` 剥离前缀转发到 Beszel hub，支持 Upgrade |
-| `scripts/boot.sh` | 拉起 wb2api/dsh/WeRSS 上游，再调用 `$WB_CONNECT_DIR/bin/wbstack start`；`watch` 模式用于发布 3000 端口保活（30s 周期，配置变化自动热加载） |
+| `scripts/boot.sh` | 拉起 wb2api/dsh 上游，再调用 `$WB_CONNECT_DIR/bin/wbstack start`；`watch` 模式用于发布 3000 端口保活（30s 周期，配置变化自动热加载） |
 | `scripts/bootstrap.sh` | 安装 nginx（可跳过）、写 `/workspace/etc/wb.env`、构建 wb-connect Go 二进制、调用 boot.sh |
-| `stack.env.example` | 完整配置模板（通用 + 异步任务/上传/导出/同步/工作台/诊断 + dsh/wb2api/WeRSS/Beszel/Homepage） |
+| `stack.env.example` | 完整配置模板（通用 + 异步任务/上传/导出/同步/工作台/诊断 + dsh/wb2api/Beszel/Homepage） |
 
 ## 3. 配置
 
@@ -94,10 +91,6 @@ WB2API_HOST=127.0.0.1
 WB2API_PORT=7863
 WB2API_CONFIG=/workspace/wb2api/config.json
 
-WEMP_APP_DIR=/workspace/we-mp-rss
-WEMP_ENV_FILE=/workspace/etc/wemp.env
-ROOT_CONF_FILE=/workspace/etc/wemp-root.conf
-
 BESZEL_HOST=127.0.0.1
 BESZEL_PORT=8090
 BESZEL_APP_DIR=/workspace/beszel
@@ -111,8 +104,8 @@ HOMEPAGE_ENV_FILE=/workspace/etc/homepage.env
 
 `wb-connect/bin/wbstack` 会用配置里所有 `KEY` 渲染 `ROUTES_DIR/*.conf` 中的 `@@KEY@@` 占位符，再启动 nginx。
 异步任务（`WB_MAX_JOBS`/`WB_JOB_TIMEOUT` 等）、上传上限、显式目录导出（`WB_SNAPSHOT_TIMEOUT`）、项目目录同步（`WB_SYNC_TIMEOUT`、`WB_SYNC_RCLONE_CONFIG`）、日志轮转与诊断阈值等可选键见 `stack.env.example`。
-`services/services.json`（schema 2）中的五个服务全部使用 `route.mode=manual`：dsh/wb2api 需要手写路由里的
-自动登录、Authorization 注入与跳转，WeRSS 占用根路径 `/` 并由 `ROOT_CONF_FILE` 提供路由，Beszel 使用 `/beszel/` 子路径与 `AUTO_LOGIN`，Homepage 使用 `/homepage/` 子路径并保留前缀（Next.js `basePath`）。`manual` 条目
+`services/services.json`（schema 2）中的四个服务全部使用 `route.mode=manual`：dsh/wb2api 需要手写路由里的
+自动登录、Authorization 注入与跳转，Beszel 使用 `/beszel/` 子路径与 `AUTO_LOGIN`，Homepage 使用 `/homepage/` 子路径并保留前缀（Next.js `basePath`）。`manual` 条目
 只写入 `services-index.json` 供 `/workbench/` 展示，不生成 `rendered-services.d/*.conf`；现有路由与行为不变。
 升级时先更新 `wb-connect`，再让本仓库的 `SERVICES_FILE` 指向 schema 2 清单；旧版 wb-connect 不支持 schema 2。
 

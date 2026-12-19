@@ -96,10 +96,6 @@ WB2API_HOST=127.0.0.1
 WB2API_PORT=7863
 WB2API_CONFIG=/workspace/wb2api/config.json
 
-# WeRSS（we-mp-rss）根路径应用（部署后由 services/we-mp-rss/start.sh 渲染 include）
-WEMP_APP_DIR=/workspace/we-mp-rss
-WEMP_ENV_FILE=/workspace/etc/wemp.env
-
 # Beszel hub：/beszel/* -> BESZEL_HOST:BESZEL_PORT（路由见 services/routes.d/beszel.conf）
 BESZEL_HOST=127.0.0.1
 BESZEL_PORT=8090
@@ -127,8 +123,6 @@ else
     "WB_STATE_DIR=$WB_CONNECT_DIR/.state" \
     "WB_WORKBENCH_BIND=127.0.0.1" \
     "WB_WORKBENCH_PORT=3103" \
-    "WEMP_APP_DIR=/workspace/we-mp-rss" \
-    "WEMP_ENV_FILE=/workspace/etc/wemp.env" \
     "BESZEL_HOST=127.0.0.1" \
     "BESZEL_PORT=8090" \
     "BESZEL_APP_DIR=/workspace/beszel" \

@@ -44,17 +44,6 @@
       }
     },
     {
-      "name": "weress",
-      "title": "WeRSS",
-      "public_paths": [
-        "/"
-      ],
-      "upstream": "127.0.0.1:8001",
-      "route": {
-        "mode": "manual"
-      }
-    },
-    {
       "name": "homepage",
       "title": "Homepage",
       "public_paths": [

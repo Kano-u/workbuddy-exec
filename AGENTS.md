@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本仓库是 **WorkBuddy 云端沙箱的服务配置仓库**（dsh、wb2api、we-mp-rss、Beszel、Homepage 等路由与鉴权钩子）。
+本仓库是 **WorkBuddy 云端沙箱的服务配置仓库**（dsh、wb2api、Beszel、Homepage 等路由与鉴权钩子）。
 通用反向代理、控制面、钩子引擎在独立仓库 **wb-connect**（默认 `/workspace/wb-connect`，本机 `D:/2/wb-connect`）。
 选择入口时严格遵守以下优先级：
 
@@ -21,18 +21,17 @@
 | 浏览器工作台 | `https://<sandbox>.app.workbuddy.host/workbench/` | `http://10.26.26.4:3000/workbench/` |
 | dsh Web UI | `https://<sandbox>.app.workbuddy.host/dsh/` | `http://10.26.26.4:3000/dsh/` |
 | wb2api | `https://<sandbox>.app.workbuddy.host/v1`、`/panel/` | `http://10.26.26.4:3000/v1`、`/panel/` |
-| WeRSS（we-mp-rss） | `https://<sandbox>.app.workbuddy.host/`（登录 admin / env 中密码） | `http://10.26.26.4:3000/` |
 | Beszel | `https://<sandbox>.app.workbuddy.host/beszel/`（AUTO_LOGIN 免登录） | `http://10.26.26.4:3000/beszel/` |
 | Homepage | `https://<sandbox>.app.workbuddy.host/homepage/` | `http://10.26.26.4:3000/homepage/` |
 
-架构：wb-connect 提供 nginx（监听 3000 并按 `services/routes.d/*.conf` 路径路由）、Go `wbexec`（`127.0.0.1:3101` 控制面，含异步任务 `/__jobs` 与 SSE 日志、显式目录导出 `/__export`、项目目录同步 `/__sync`）、Go `edge-helper`（`127.0.0.1:3102` 鉴权钩子）、`wbstack workbench-api`（`127.0.0.1:3103`，工作台只读 JSON）；dsh 上游 3080，wb2api 上游 7863，Beszel 上游 8090（`/beszel/` 子路径，`APP_URL` + `AUTO_LOGIN`），Homepage 上游 3005（Next.js standalone，`basePath=/homepage`，完整路径反代不剥离前缀），WeRSS 根路径 `/` 上游 8001（`ROOT_CONF_FILE` include，网关注入长期管理员 JWT（网关会剥离客户端 Authorization））；`/sw.js` 固定返回自销毁 worker；`/workbench/` 是静态工作台。配置由 `wbstack render` 生成版本哈希，`start`/`watch` 发现版本变化会自动热加载 nginx。NextTodo 暂不部署。本仓库服务均使用手写路由/钩子；`services/services.json`（`SERVICES_FILE`，schema 2）只以 `route.mode=manual` 登记服务目录供工作台展示，不生成 nginx 路由。
+架构：wb-connect 提供 nginx（监听 3000 并按 `services/routes.d/*.conf` 路径路由）、Go `wbexec`（`127.0.0.1:3101` 控制面，含异步任务 `/__jobs` 与 SSE 日志、显式目录导出 `/__export`、项目目录同步 `/__sync`）、Go `edge-helper`（`127.0.0.1:3102` 鉴权钩子）、`wbstack workbench-api`（`127.0.0.1:3103`，工作台只读 JSON）；dsh 上游 3080，wb2api 上游 7863，Beszel 上游 8090（`/beszel/` 子路径，`APP_URL` + `AUTO_LOGIN`），Homepage 上游 3005（Next.js standalone，`basePath=/homepage`，完整路径反代不剥离前缀）；`/sw.js` 固定返回自销毁 worker；`/workbench/` 是静态工作台。配置由 `wbstack render` 生成版本哈希，`start`/`watch` 发现版本变化会自动热加载 nginx。NextTodo 暂不部署。本仓库服务均使用手写路由/钩子；`services/services.json`（`SERVICES_FILE`，schema 2）只以 `route.mode=manual` 登记服务目录供工作台展示，不生成 nginx 路由。
 
 ## 注意事项
 
 - 直连经 WorkBuddy 分享网关（腾讯云 WAF）：上传文件或执行命令请使用 gzip+base64 双层编码，避免敏感/长载荷字符。
 - EasyTier 只在直连确实不可用时启用，不要反向覆盖直连配置。
 - 本仓库只放服务配置（`services/`（含 `services.json` 服务目录）、`scripts/boot.sh`、`scripts/bootstrap.sh`、`stack.env.example`）；通用代码在 wb-connect。
-- 具体命令用法与 API 说明见 wb-connect 的 `connect/README.md`（客户端 `client/wbexec.py`）；部署细节见 `docs/architecture.md`。WeRSS 由 `services/we-mp-rss/start.sh` 渲染 `/workspace/etc/wemp-root.conf` 并拉起，应用目录 `/workspace/we-mp-rss`，环境 `/workspace/etc/wemp.env`。Beszel 由 `services/beszel/start.sh` 拉起（`beszel serve --http 127.0.0.1:8090` + 本机 `beszel-agent` 通过本地 WebSocket 上报），应用目录 `/workspace/beszel`，环境 `/workspace/etc/beszel.env`（`BESZEL_EMAIL`/`BESZEL_PASSWORD`，`AUTO_LOGIN` 自动登录唯一管理员；`BESZEL_AGENT_KEY`/`BESZEL_AGENT_TOKEN` 为本机 agent 凭据，universal token 自动登记 `cloud-sandbox` 系统）。Homepage 由 `services/homepage/start.sh` 拉起（Node 22 standalone `server.js`，`HOMEPAGE_BASE_PATH=/homepage`，`HOMEPAGE_ALLOWED_HOSTS` 需含 `SANDBOX_HOST`），应用目录 `/workspace/homepage`（源码 `src/`、构建产物 `app/`、配置 `config/`），环境 `/workspace/etc/homepage.env`；源码补丁与构建脚本在 `services/homepage/`，配置模板在 `services/homepage/config/`（`start.sh` 仅补齐缺失文件）。
+- 具体命令用法与 API 说明见 wb-connect 的 `connect/README.md`（客户端 `client/wbexec.py`）；部署细节见 `docs/architecture.md`。Beszel 由 `services/beszel/start.sh` 拉起（`beszel serve --http 127.0.0.1:8090` + 本机 `beszel-agent` 通过本地 WebSocket 上报），应用目录 `/workspace/beszel`，环境 `/workspace/etc/beszel.env`（`BESZEL_EMAIL`/`BESZEL_PASSWORD`，`AUTO_LOGIN` 自动登录唯一管理员；`BESZEL_AGENT_KEY`/`BESZEL_AGENT_TOKEN` 为本机 agent 凭据，universal token 自动登记 `cloud-sandbox` 系统）。Homepage 由 `services/homepage/start.sh` 拉起（Node 22 standalone `server.js`，`HOMEPAGE_BASE_PATH=/homepage`，`HOMEPAGE_ALLOWED_HOSTS` 需含 `SANDBOX_HOST`），应用目录 `/workspace/homepage`（源码 `src/`、构建产物 `app/`、配置 `config/`），环境 `/workspace/etc/homepage.env`；源码补丁与构建脚本在 `services/homepage/`，配置模板在 `services/homepage/config/`（`start.sh` 仅补齐缺失文件）。
 - 改 `routes.d/*.conf` 或 `hooks.json` 后运行 `wbstack reload`（或等 `boot.sh watch` 30s 自动热加载）；改端口、`WB_EXEC_TOKEN`、`SANDBOX_HOST`（决定 edge-helper cookie 名）等传给 wbexec/edge-helper 的环境变量后用 `wbstack restart`。新增配置项见本仓库 `stack.env.example` 与 wb-connect 的 `stack.env.example`（异步任务、上传上限、快照导出/项目同步超时 `WB_SNAPSHOT_TIMEOUT`/`WB_SYNC_TIMEOUT`/`WB_SYNC_RCLONE_CONFIG`、工作台 `WB_WORKBENCH_*`、日志轮转、诊断）。注意：`workbench-api` 在进程启动时缓存 `wb.env`，新增路由占位符键（如 `BESZEL_*`、`HOMEPAGE_*`）后仅 `reload` 不更新它，工作台会误报 `unknown placeholder`；需 kill `workbench.pid` 后 `wbstack start`（或完整 `restart`）重启 `workbench-api`。
 - 旧的 Python `combined_server.py` / `server.py` 已弃用；构建 wb-connect Go 二进制用 `bash /workspace/wb-connect/scripts/build-go.sh`。
 
