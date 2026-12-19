@@ -1,0 +1,22 @@
+---
+- 沙箱服务:
+    - DSH:
+        href: /dsh/
+        description: DeepSeek harness Web UI
+        icon: mdi-console
+    - wb2api:
+        href: /panel/
+        description: WorkBuddy2API 面板
+        icon: mdi-api
+    - Beszel:
+        href: /beszel/
+        description: 主机监控
+        icon: mdi-monitor-dashboard
+    - WeRSS:
+        href: /
+        description: 微信公众号 RSS
+        icon: mdi-rss
+    - 工作台:
+        href: /workbench/
+        description: 控制面、文件传输与诊断
+        icon: mdi-tools

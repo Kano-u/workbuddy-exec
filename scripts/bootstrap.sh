@@ -106,6 +106,12 @@ BESZEL_PORT=8090
 BESZEL_APP_DIR=/workspace/beszel
 BESZEL_ENV_FILE=/workspace/etc/beszel.env
 
+# Homepage 面板：/homepage/* -> HOMEPAGE_HOST:HOMEPAGE_PORT（Next.js basePath=/homepage）
+HOMEPAGE_HOST=127.0.0.1
+HOMEPAGE_PORT=3005
+HOMEPAGE_APP_DIR=/workspace/homepage
+HOMEPAGE_ENV_FILE=/workspace/etc/homepage.env
+
 WB_STATE_DIR=$WB_CONNECT_DIR/.state
 PYTHON_BIN=$PYTHON_BIN
 NGINX_BIN=nginx
@@ -126,7 +132,11 @@ else
     "BESZEL_HOST=127.0.0.1" \
     "BESZEL_PORT=8090" \
     "BESZEL_APP_DIR=/workspace/beszel" \
-    "BESZEL_ENV_FILE=/workspace/etc/beszel.env"; do
+    "BESZEL_ENV_FILE=/workspace/etc/beszel.env" \
+    "HOMEPAGE_HOST=127.0.0.1" \
+    "HOMEPAGE_PORT=3005" \
+    "HOMEPAGE_APP_DIR=/workspace/homepage" \
+    "HOMEPAGE_ENV_FILE=/workspace/etc/homepage.env"; do
     key="${line%%=*}"
     if ! grep -q "^$key=" "$CONFIG"; then
       echo "$line" >>"$CONFIG"

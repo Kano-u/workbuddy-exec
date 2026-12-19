@@ -1,0 +1,9 @@
+---
+# WorkBuddy 云端沙箱面板配置（由 services/homepage/start.sh 首次启动时复制到 /workspace/homepage/config）
+title: WorkBuddy 云端
+description: WorkBuddy 云端沙箱服务面板
+theme: dark
+color: slate
+layout:
+  columns: 4
+  rows: 2

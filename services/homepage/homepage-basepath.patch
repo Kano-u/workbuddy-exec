@@ -1,0 +1,155 @@
+diff --git a/next.config.js b/next.config.js
+--- a/next.config.js	2026-12-11 10:04:00.000000000 +0800
++++ b/next.config.js	2026-12-19 07:32:24.564908100 +0800
+@@ -1,7 +1,11 @@
+ const { i18n } = require("./next-i18next.config");
+ 
++const basePath = process.env.HOMEPAGE_BASE_PATH || "";
++
+ /** @type {import('next').NextConfig} */
+ const nextConfig = {
++  ...(basePath ? { basePath } : {}),
++  env: { NEXT_PUBLIC_BASE_PATH: basePath },
+   reactStrictMode: true,
+   output: "standalone",
+   // for serverSideTranslations
+diff --git a/src/components/resolvedicon.jsx b/src/components/resolvedicon.jsx
+--- a/src/components/resolvedicon.jsx	2026-12-11 10:04:00.000000000 +0800
++++ b/src/components/resolvedicon.jsx	2026-12-19 07:32:24.568953400 +0800
+@@ -14,9 +14,12 @@
+ 
+   // direct or relative URLs
+   if (icon.startsWith("http") || icon.startsWith("/")) {
++    const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
++    const iconSrc =
++      icon.startsWith("/") && basePath && !icon.startsWith(`${basePath}/`) ? `${basePath}${icon}` : icon;
+     return (
+       <Image
+-        src={`${icon}`}
++        src={`${iconSrc}`}
+         width={width}
+         height={height}
+         style={{
+diff --git a/src/pages/_app.jsx b/src/pages/_app.jsx
+--- a/src/pages/_app.jsx	2026-12-11 10:04:00.000000000 +0800
++++ b/src/pages/_app.jsx	2026-12-19 07:32:24.565895300 +0800
+@@ -13,6 +13,25 @@
+ 
+ import nextI18nextConfig from "../../next-i18next.config";
+ 
++const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || "";
++
++if (typeof window !== "undefined" && BASE_PATH) {
++  const originalFetch = window.fetch.bind(window);
++  window.fetch = (input, init) => {
++    if (
++      typeof input === "string" &&
++      input.startsWith("/") &&
++      !input.startsWith("//") &&
++      input !== BASE_PATH &&
++      !input.startsWith(`${BASE_PATH}/`) &&
++      !input.startsWith(`${BASE_PATH}?`)
++    ) {
++      input = `${BASE_PATH}${input}`;
++    }
++    return originalFetch(input, init);
++  };
++}
++
+ const tailwindSafelist = [
+   // TODO: remove pending https://github.com/tailwindlabs/tailwindcss/pull/17147
+   "backdrop-blur",
+diff --git a/src/pages/_document.jsx b/src/pages/_document.jsx
+--- a/src/pages/_document.jsx	2026-12-11 10:04:00.000000000 +0800
++++ b/src/pages/_document.jsx	2026-12-19 07:32:24.566943900 +0800
+@@ -1,14 +1,16 @@
+ import { Head, Html, Main, NextScript } from "next/document";
+ 
++const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || "";
++
+ export default function Document({ __NEXT_DATA__ }) {
+   const lang = __NEXT_DATA__?.props?.pageProps?._nextI18Next?.initialLocale ?? "en";
+   return (
+     <Html lang={lang}>
+       <Head>
+         <meta name="mobile-web-app-capable" content="yes" />
+-        <link rel="manifest" href="/site.webmanifest?v=4" crossOrigin="use-credentials" />
+-        <link rel="preload" href="/api/config/custom.css" as="style" />
+-        <link rel="stylesheet" href="/api/config/custom.css" /> {/* eslint-disable-line @next/next/no-css-tags */}
++        <link rel="manifest" href={`${BASE_PATH}/site.webmanifest?v=4`} crossOrigin="use-credentials" />
++        <link rel="preload" href={`${BASE_PATH}/api/config/custom.css`} as="style" />
++        <link rel="stylesheet" href={`${BASE_PATH}/api/config/custom.css`} /> {/* eslint-disable-line @next/next/no-css-tags */}
+       </Head>
+       <body>
+         <Main />
+diff --git a/src/pages/index.jsx b/src/pages/index.jsx
+--- a/src/pages/index.jsx	2026-12-11 10:04:00.000000000 +0800
++++ b/src/pages/index.jsx	2026-12-19 07:32:24.567953700 +0800
+@@ -25,6 +25,8 @@
+ import normalizeLanguage from "utils/language";
+ import themes from "utils/styles/themes";
+ 
++const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || "";
++
+ const ThemeToggle = dynamic(() => import("components/toggles/theme"), {
+   ssr: false,
+ });
+@@ -386,11 +388,11 @@
+           </>
+         ) : (
+           <>
+-            <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4" />
+-            <link rel="shortcut icon" href="/homepage.ico" />
+-            <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=4" />
+-            <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=4" />
+-            <link rel="mask-icon" href="/safari-pinned-tab.svg?v=4" color="#1e9cd7" />
++            <link rel="apple-touch-icon" sizes="180x180" href={`${BASE_PATH}/apple-touch-icon.png?v=4`} />
++            <link rel="shortcut icon" href={`${BASE_PATH}/homepage.ico`} />
++            <link rel="icon" type="image/png" sizes="32x32" href={`${BASE_PATH}/favicon-32x32.png?v=4`} />
++            <link rel="icon" type="image/png" sizes="16x16" href={`${BASE_PATH}/favicon-16x16.png?v=4`} />
++            <link rel="mask-icon" href={`${BASE_PATH}/safari-pinned-tab.svg?v=4`} color="#1e9cd7" />
+           </>
+         )}
+         <meta name="msapplication-TileColor" content={themes[settings.color || "slate"][settings.theme || "dark"]} />
+@@ -398,7 +400,7 @@
+         <meta name="color-scheme" content="dark light"></meta>
+       </Head>
+ 
+-      <Script src="/api/config/custom.js" />
++      <Script src={`${BASE_PATH}/api/config/custom.js`} />
+ 
+       <div
+         className={classNames(
+diff --git a/src/pages/site.webmanifest.jsx b/src/pages/site.webmanifest.jsx
+--- a/src/pages/site.webmanifest.jsx	2026-12-11 10:04:00.000000000 +0800
++++ b/src/pages/site.webmanifest.jsx	2026-12-19 07:32:24.568953400 +0800
+@@ -10,11 +10,13 @@
+   const theme = settings.theme || "dark";
+ 
+   const pwa = settings.pwa || {};
++  const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
++  const withBase = (p) => (basePath && p.startsWith("/") && !p.startsWith(`${basePath}/`) ? `${basePath}${p}` : p);
+ 
+   const manifest = {
+     name: settings.title || "Homepage",
+     short_name: settings.title || "Homepage",
+-    icons: pwa.icons || [
++    icons: (pwa.icons || [
+       {
+         src: "/android-chrome-192x192.png?v=2",
+         sizes: "192x192",
+@@ -25,12 +27,12 @@
+         sizes: "512x512",
+         type: "image/png",
+       },
+-    ],
++    ]).map((icon) => ({ ...icon, src: withBase(icon.src) })),
+     shortcuts: pwa.shortcuts,
+     theme_color: themes[color][theme],
+     background_color: themes[color][theme],
+     display: "standalone",
+-    start_url: settings.startUrl || "/",
++    start_url: withBase(settings.startUrl || "/"),
+   };
+ 
+   res.setHeader("Content-Type", "application/manifest+json");

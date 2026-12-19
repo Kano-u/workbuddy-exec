@@ -77,6 +77,10 @@ ensure_upstreams() {
   if [[ -f "$beszel_start" ]]; then
     bash "$beszel_start" || true
   fi
+  local homepage_start="$ROOT_DIR/services/homepage/start.sh"
+  if [[ -f "$homepage_start" ]]; then
+    bash "$homepage_start" || true
+  fi
 }
 
 ensure_stack() {
