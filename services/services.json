@@ -90,6 +90,18 @@
       "route": {
         "mode": "manual"
       }
+    },
+    {
+      "name": "openlist",
+      "title": "OpenList",
+      "public_paths": [
+        "/openlist/"
+      ],
+      "upstream": "127.0.0.1:5244",
+      "websocket": false,
+      "route": {
+        "mode": "manual"
+      }
     }
   ]
 }

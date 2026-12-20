@@ -33,6 +33,10 @@
         href: /desktop/
         description: Selkies + XFCE 远程桌面（可运行 Electron/浏览器）
         icon: mdi-monitor-multiple
+    - OpenList:
+        href: /openlist/
+        description: 网盘聚合与文件列表（挂载移动云盘等存储）
+        icon: mdi-cloud-outline
     - 工作台:
         href: /workbench/
         description: 控制面、文件传输与诊断

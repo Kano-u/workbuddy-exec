@@ -126,6 +126,12 @@ DESKTOP_PORT=6080
 DESKTOP_APP_DIR=/workspace/desktop
 DESKTOP_ENV_FILE=/workspace/etc/desktop.env
 
+# OpenList：/openlist/* -> OPENLIST_HOST:OPENLIST_PORT（site_url=/openlist，nginx 保留前缀）
+OPENLIST_HOST=127.0.0.1
+OPENLIST_PORT=5244
+OPENLIST_APP_DIR=/workspace/openlist
+OPENLIST_ENV_FILE=/workspace/etc/openlist.env
+
 WB_STATE_DIR=$WB_CONNECT_DIR/.state
 PYTHON_BIN=$PYTHON_BIN
 NGINX_BIN=nginx
@@ -160,7 +166,11 @@ else
     "DESKTOP_HOST=127.0.0.1" \
     "DESKTOP_PORT=6080" \
     "DESKTOP_APP_DIR=/workspace/desktop" \
-    "DESKTOP_ENV_FILE=/workspace/etc/desktop.env"; do
+    "DESKTOP_ENV_FILE=/workspace/etc/desktop.env" \
+    "OPENLIST_HOST=127.0.0.1" \
+    "OPENLIST_PORT=5244" \
+    "OPENLIST_APP_DIR=/workspace/openlist" \
+    "OPENLIST_ENV_FILE=/workspace/etc/openlist.env"; do
     key="${line%%=*}"
     if ! grep -q "^$key=" "$CONFIG"; then
       echo "$line" >>"$CONFIG"

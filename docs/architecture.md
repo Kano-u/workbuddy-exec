@@ -33,6 +33,7 @@ nginx（wb-connect 提供，唯一公网端口）
   ├─ /beszel/*     → 127.0.0.1:8090  Beszel hub（services/routes.d/beszel.conf，剥离 /beszel 前缀）
   ├─ /homepage/*   → 127.0.0.1:3005  Homepage（services/routes.d/homepage.conf，Next.js basePath=/homepage，保留前缀）
   ├─ /filebrowser/*→ 127.0.0.1:8080  FileBrowser（services/routes.d/filebrowser.conf，http.baseURL=/filebrowser，保留前缀）
+  ├─ /openlist/*    → 127.0.0.1:5244  OpenList（services/routes.d/openlist.conf，site_url=/openlist，保留前缀 + admin token 免登录）
   ├─ /glances/*    → 127.0.0.1:61208  Glances（services/routes.d/glances.conf，剥离 /glances 前缀）
   ├─ /desktop/*    → 127.0.0.1:6080  Selkies 云桌面（services/routes.d/desktop.conf，剥离 /desktop 前缀，WS 流式传输）
   ├─ /              → JSON 404（ROOT_CONF_FILE include，未部署根路径应用时的默认兜底）
@@ -46,6 +47,7 @@ nginx（wb-connect 提供，唯一公网端口）
   Beszel  /workspace/beszel/beszel      → 127.0.0.1:8090（由 services/beszel/start.sh 看护）
   Homepage /workspace/homepage/app/server.js → 127.0.0.1:3005（由 services/homepage/start.sh 看护）
   FileBrowser /workspace/filebrowser/filebrowser → 127.0.0.1:8080（由 services/filebrowser/start.sh 看护）
+  OpenList /workspace/openlist/openlist server → 127.0.0.1:5244（由 services/openlist/start.sh 看护）
   Glances /workspace/glances/venv/bin/glances → 127.0.0.1:61208（由 services/glances/start.sh 看护）
   Desktop /workspace/desktop/venv/bin/selkies session → 127.0.0.1:6080（由 services/desktop/start.sh 看护）
 ```
@@ -63,6 +65,8 @@ nginx（wb-connect 提供，唯一公网端口）
 | `services/filebrowser/start.sh` | 拉起 FileBrowser Quantum（`127.0.0.1:8080`），首次启动从 `services/filebrowser/config.yaml` 复制配置模板；管理员与根目录来自 `/workspace/etc/filebrowser.env` |
 | `services/filebrowser/config.yaml` | FileBrowser Quantum 配置模板（`http.baseURL=/filebrowser`、`trustProxyHeaders`、数据目录、source `/workspace`、`noauth` 免登录 + password admin 回退） |
 | `services/routes.d/filebrowser.conf` | `/filebrowser` → `/filebrowser/`、`/filebrowser/*` 保留前缀转发到 FileBrowser（`http.baseURL` 需要完整前缀） |
+| `services/openlist/start.sh` | 拉起 OpenList（`127.0.0.1:5244`，`openlist server --data /workspace/openlist/data`）；启动前幂等规整 `data/config.json`：回环监听、`site_url=/openlist`、Windows 反斜杠路径转 POSIX |
+| `services/routes.d/openlist.conf` | `/openlist` → `/openlist/`、`/openlist/*` 保留前缀转发到 OpenList（`site_url=/openlist`）；分享网关用自己的 Bearer 覆盖客户端 `Authorization`，路由无条件注入 `OPENLIST_ADMIN_TOKEN` 免登录 |
 | `services/glances/start.sh` | 拉起 Glances 5（`glances -w -B 127.0.0.1 -p 61208 -C glances.conf`，venv `/workspace/glances/venv`），首次启动从 `services/glances/glances.conf` 复制模板 |
 | `services/glances/glances.conf` | Glances Web 配置模板（`bind_address=127.0.0.1`、`port=61208`、`webui_allowed_hosts=*`；不设 `url_prefix`） |
 | `services/routes.d/glances.conf` | `/glances` → `/glances/`、`/glances/*` 剥离前缀转发到 Glances（WebUI/API 用相对 URL） |
@@ -72,12 +76,12 @@ nginx（wb-connect 提供，唯一公网端口）
 | `services/desktop/bin/run-browser`、`bin/run-electron` | 云桌面内浏览器与 Electron 应用启动包装器（`--no-sandbox --disable-gpu --disable-dev-shm-usage`） |
 | `services/routes.d/desktop.conf` | `/desktop` → `/desktop/`、`/desktop/*` 剥离前缀转发到 Selkies，WebSocket 升级 + 长超时 + 关闭缓冲 |
 | `services/hooks.json` | 声明 `/_internal/dsh-auth`（cookie-login）与 `/_internal/wb2api-key`（json-header） |
-| `services/services.json` | schema 2 服务目录：dsh、wb2api、Beszel、Homepage、FileBrowser、Glances、Desktop 以 `route.mode=manual` 登记，仅用于工作台展示 |
+| `services/services.json` | schema 2 服务目录：dsh、wb2api、Beszel、Homepage、FileBrowser、Glances、Desktop、OpenList 以 `route.mode=manual` 登记，仅用于工作台展示 |
 | `services/beszel/start.sh` | 拉起 Beszel hub（`beszel serve --http 127.0.0.1:8090`）；`APP_URL` 指向 `/beszel/`，`AUTO_LOGIN` 自动登录唯一管理员 |
 | `services/routes.d/beszel.conf` | `/beszel` → `/beszel/`、`/beszel/*` 剥离前缀转发到 Beszel hub，支持 Upgrade |
 | `scripts/boot.sh` | 拉起 wb2api/dsh 上游，再调用 `$WB_CONNECT_DIR/bin/wbstack start`；`watch` 模式用于发布 3000 端口保活（30s 周期，配置变化自动热加载） |
 | `scripts/bootstrap.sh` | 安装 nginx（可跳过）、写 `/workspace/etc/wb.env`、构建 wb-connect Go 二进制、调用 boot.sh |
-| `stack.env.example` | 完整配置模板（通用 + 异步任务/上传/导出/同步/工作台/诊断 + dsh/wb2api/Beszel/Homepage/FileBrowser/Glances） |
+| `stack.env.example` | 完整配置模板（通用 + 异步任务/上传/导出/同步/工作台/诊断 + dsh/wb2api/Beszel/Homepage/FileBrowser/Glances/Desktop/OpenList） |
 
 ## 3. 配置
 
@@ -132,12 +136,18 @@ DESKTOP_HOST=127.0.0.1
 DESKTOP_PORT=6080
 DESKTOP_APP_DIR=/workspace/desktop
 DESKTOP_ENV_FILE=/workspace/etc/desktop.env
+
+OPENLIST_HOST=127.0.0.1
+OPENLIST_PORT=5244
+OPENLIST_APP_DIR=/workspace/openlist
+OPENLIST_ENV_FILE=/workspace/etc/openlist.env
+OPENLIST_ADMIN_TOKEN=<openlist admin token>   # 仅云端 wb.env，不入库
 ```
 
 `wb-connect/bin/wbstack` 会用配置里所有 `KEY` 渲染 `ROUTES_DIR/*.conf` 中的 `@@KEY@@` 占位符，再启动 nginx。
 异步任务（`WB_MAX_JOBS`/`WB_JOB_TIMEOUT` 等）、上传上限、显式目录导出（`WB_SNAPSHOT_TIMEOUT`）、项目目录同步（`WB_SYNC_TIMEOUT`、`WB_SYNC_RCLONE_CONFIG`）、日志轮转与诊断阈值等可选键见 `stack.env.example`。
-`services/services.json`（schema 2）中的七个服务全部使用 `route.mode=manual`：dsh/wb2api 需要手写路由里的
-自动登录、Authorization 注入与跳转，Beszel 使用 `/beszel/` 子路径与 `AUTO_LOGIN`，Homepage 使用 `/homepage/` 子路径并保留前缀（Next.js `basePath`），FileBrowser 使用 `/filebrowser/` 子路径并保留前缀（`http.baseURL` + `noauth` 免登录），Glances 使用 `/glances/` 子路径并剥离前缀（Glances 5 WebUI 用相对 URL，`glances.conf` 不设 `url_prefix`），Desktop 使用 `/desktop/` 子路径并剥离前缀（Selkies 2.x 客户端从页面 URL 推导前缀，WebSocket `/api/websockets` 相对当前前缀，`--enable-basic-auth=false` 免登录）。`manual` 条目
+`services/services.json`（schema 2）中的八个服务全部使用 `route.mode=manual`：dsh/wb2api 需要手写路由里的
+自动登录、Authorization 注入与跳转，Beszel 使用 `/beszel/` 子路径与 `AUTO_LOGIN`，Homepage 使用 `/homepage/` 子路径并保留前缀（Next.js `basePath`），FileBrowser 使用 `/filebrowser/` 子路径并保留前缀（`http.baseURL` + `noauth` 免登录），Glances 使用 `/glances/` 子路径并剥离前缀（Glances 5 WebUI 用相对 URL，`glances.conf` 不设 `url_prefix`），Desktop 使用 `/desktop/` 子路径并剥离前缀（Selkies 2.x 客户端从页面 URL 推导前缀，WebSocket `/api/websockets` 相对当前前缀，`--enable-basic-auth=false` 免登录），OpenList 使用 `/openlist/` 子路径并保留前缀（`site_url=/openlist`，分享网关会覆盖客户端 `Authorization`，nginx 无条件注入 admin token 免登录）。`manual` 条目
 只写入 `services-index.json` 供 `/workbench/` 展示，不生成 `rendered-services.d/*.conf`；现有路由与行为不变。
 升级时先更新 `wb-connect`，再让本仓库的 `SERVICES_FILE` 指向 schema 2 清单；旧版 wb-connect 不支持 schema 2。
 
@@ -166,6 +176,14 @@ DESKTOP_ENV_FILE=/workspace/etc/desktop.env
   配置 `auth.methods.noauth: true` 免登录：每个请求直接认证为 `FILEBROWSER_ADMIN_USER` 对应的管理员（bypass 需要
   `filebrowser_quantum_jwt` Cookie 的登录流程，也不依赖网关会剥离的 `Authorization`）；`password` 块保留作为回退，
   `adminPassword` 每次启动重新应用，改密码需改 env 并重启。
+- OpenList：`services/openlist/start.sh` 读取 `/workspace/etc/openlist.env`，以 `openlist server --data /workspace/openlist/data`
+  启动（`127.0.0.1:5244`），启动前把 `data/config.json` 规整为 `scheme.address=127.0.0.1`、`site_url=/openlist`、`force=true`
+  并把迁移自 Windows 的反斜杠路径（`data\data.db` 等）转成 POSIX；nginx 保留 `/openlist` 前缀转发（OpenList 用 `site_url`
+  原生支持子路径）。OpenList 后端只认 `Authorization` 头，而分享网关不会透传它——实测（2026-12-20）网关会把自己的
+  `Bearer …`（54 字符）覆盖到客户端 `Authorization` 上，不论客户端是否发送，OpenList 收到后报 `token is invalidated`；
+  前端只靠 `GET /api/me` 判断登录态，因此路由**无条件**注入 `OPENLIST_ADMIN_TOKEN`（`openlist admin token`，随 `data.db`
+  迁移不变），所有入口都自动以 admin 身份登录（同 FileBrowser `noauth`）。不要写成“为空才注入”：经网关的请求该头永不为空。
+  缺 `OPENLIST_ADMIN_TOKEN` 键会让路由占位符渲染失败，部署时先把 token 写入 `wb.env` 再上传路由文件。
 - Glances：`services/glances/start.sh` 以 `/workspace/glances/venv/bin/glances -w -B 127.0.0.1 -p 61208 -C /workspace/glances/glances.conf`
   启动（venv 从 `Kano-u/glances` 分支 `feature/zh-cn-localization` 源码安装 `glances[web]` 5.0.1_dev1，默认界面语言 `zh_CN`，Python ≥3.11）；nginx 剥离 `/glances` 前缀转发到 `127.0.0.1:61208`
   （Glances 5 WebUI/API 使用相对 URL，文档 Option A，无需 `url_prefix`）。上游只绑回环，Glances 默认只接受

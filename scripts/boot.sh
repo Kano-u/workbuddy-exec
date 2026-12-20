@@ -86,6 +86,10 @@ ensure_upstreams() {
   if [[ -f "$desktop_start" ]]; then
     bash "$desktop_start" || true
   fi
+  local openlist_start="$ROOT_DIR/services/openlist/start.sh"
+  if [[ -f "$openlist_start" ]]; then
+    bash "$openlist_start" || true
+  fi
 }
 
 ensure_stack() {
