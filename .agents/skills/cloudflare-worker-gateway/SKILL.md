@@ -22,14 +22,14 @@ description: 用 Cloudflare Worker 把上游 API/网关暴露成公网 HTTPS 入
 | 手机 Base URL | `https://<YOUR_DOMAIN>/v1`（若客户端会自动补 `/v1`，填 `https://<YOUR_DOMAIN>`） |
 | 手机 API Key | `<YOUR_API_KEY>` |
 | NextTodo 网页 / MCP | `https://<YOUR_DOMAIN>/`、`https://<YOUR_DOMAIN>/mcp`（不校验 CLIENT_KEY，使用 NextTodo API token） |
-| 本地部署值（含 NextTodo） | `.state/cloudflare-local.md`、`.state/nexttodo-local.md` |
+| 本地部署值（含 NextTodo） | `.state/cloudflare/cloudflare-local.md`、`.state/nexttodo/nexttodo-local.md` |
 | workers.dev（国内不可直连） | `https://wb2api-worker.<YOUR_SUBDOMAIN>.workers.dev` |
 | 上游 | `https://<YOUR_SANDBOX_HOST>` |
 | 分享码 | `<YOUR_SHARE_CODE>` |
 | Cloudflare Zone | `<YOUR_ZONE>`（zone id `<YOUR_ZONE_ID>`，NS `<YOUR_NAMESERVERS>`，状态 active） |
 | 模板目录 | `.agents/skills/cloudflare-worker-gateway/` |
 
-> 公开仓库已脱敏：本地实际部署值保存在 `.state/cloudflare-local.md`，真实 `wrangler.toml` 副本在 `.state/wrangler.local.toml`（`.state/` 已 gitignore）。部署前将 `.state/wrangler.local.toml` 复制为本目录 `wrangler.toml`，或手动填入占位符。
+> 公开仓库已脱敏：本地实际部署值保存在 `.state/cloudflare/cloudflare-local.md`，真实 `wrangler.toml` 副本在 `.state/cloudflare/wrangler.local.toml`（`.state/` 已 gitignore）。部署前将 `.state/cloudflare/wrangler.local.toml` 复制为本目录 `wrangler.toml`，或手动填入占位符。
 
 手机端拿到链接和 Key 即可使用，无需自定义请求头、Cookie、Query、Termux 或额外 VPN App。
 已验证：无 Key 返回 401；带 Key `/v1/models` 返回 200；流式 `/v1/chat/completions` 正常输出 SSE。

@@ -14,7 +14,7 @@ description: 在 WorkBuddy 云端沙箱部署、更新、迁移和排查 Beszel�
 - 本仓库 `services/routes.d/beszel.conf`：`/beszel` -> `/beszel/`，`/beszel/*` 剥离前缀转发到 `BESZEL_HOST:BESZEL_PORT`
 - 本仓库 `services/services.json`：以 `route.mode=manual` 登记 Beszel（仅工作台目录展示）
 - 本仓库 `scripts/boot.sh`、`scripts/bootstrap.sh`、`stack.env.example`：看护与配置模板
-- 云端真实值（邮箱/密码/agent token/公钥）在本地 `.state/beszel-cloud.md`、`.state/beszel.env`（`.state/` 已 gitignore）
+- 云端真实值（邮箱/密码/agent token/公钥）在本地 `.state/beszel/beszel-cloud.md`、`.state/beszel/beszel.env`（`.state/` 已 gitignore）
 
 ## 现网部署（2026-12-19）
 
@@ -94,10 +94,10 @@ agent 连接流程：`HUB_URL` + `/api/beszel/agent-connect`（agent 自动拼�
 
 ```bash
 cd D:/2/wbexec
-tar --exclude=.git --exclude=.state -czf .state/wbexec.tar.gz .
+tar --exclude=.git --exclude=.state -czf .state/wbexec/wbexec.tar.gz .
 export MSYS_NO_PATHCONV=1
 LINK="https://<SANDBOX_HOST>/?sharecode=<CODE>"
-python D:/2/wb-connect/client/wbexec.py --url "$LINK" --upload .state/wbexec.tar.gz --remote /tmp/wbexec.tar.gz
+python D:/2/wb-connect/client/wbexec.py --url "$LINK" --upload .state/wbexec/wbexec.tar.gz --remote /tmp/wbexec.tar.gz
 python D:/2/wb-connect/client/wbexec.py --url "$LINK" -- '
 set -e
 tar -xzf /tmp/wbexec.tar.gz -C /workspace/workbuddy-exec
@@ -118,7 +118,7 @@ bash /workspace/workbuddy-exec/scripts/boot.sh
 
 ```bash
 export https_proxy=http://127.0.0.1:10808
-mkdir -p D:/2/wbexec/.state/beszel-dl && cd D:/2/wbexec/.state/beszel-dl
+mkdir -p D:/2/wbexec/.state/beszel/beszel-dl && cd D:/2/wbexec/.state/beszel/beszel-dl
 curl -fsSL -o beszel_linux_amd64.tar.gz https://github.com/henrygd/beszel/releases/download/v0.21.2/beszel_linux_amd64.tar.gz
 curl -fsSL -o beszel-agent_linux_amd64.tar.gz https://github.com/henrygd/beszel/releases/download/v0.21.2/beszel-agent_linux_amd64.tar.gz
 curl -fsSL -o checksums.txt https://github.com/henrygd/beszel/releases/download/v0.21.2/beszel_0.21.2_checksums.txt
@@ -133,8 +133,8 @@ python D:/2/wb-connect/client/wbexec.py --url "$LINK" -- '
 set -e
 tar -czf /workspace/backup/beszel_data_$(date +%Y%m%d-%H%M%S).tgz -C /workspace/beszel beszel_data
 '
-python D:/2/wb-connect/client/wbexec.py --url "$LINK" --upload .state/beszel-dl/beszel_linux_amd64.tar.gz --remote /tmp/beszel_linux_amd64.tar.gz
-python D:/2/wb-connect/client/wbexec.py --url "$LINK" --upload .state/beszel-dl/beszel-agent_linux_amd64.tar.gz --remote /tmp/beszel-agent_linux_amd64.tar.gz
+python D:/2/wb-connect/client/wbexec.py --url "$LINK" --upload .state/beszel/beszel-dl/beszel_linux_amd64.tar.gz --remote /tmp/beszel_linux_amd64.tar.gz
+python D:/2/wb-connect/client/wbexec.py --url "$LINK" --upload .state/beszel/beszel-dl/beszel-agent_linux_amd64.tar.gz --remote /tmp/beszel-agent_linux_amd64.tar.gz
 python D:/2/wb-connect/client/wbexec.py --url "$LINK" -- '
 set -e
 kill $(cat /workspace/beszel/run.pid) 2>/dev/null || true

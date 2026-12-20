@@ -9,7 +9,7 @@ listeners = [
 rpc_portal = "127.0.0.1:15888"
 
 [network_identity]
-# 替换为实际网络名与密钥（现网值见仓库 .state/easytier-local.md，不入库）
+# 替换为实际网络名与密钥（现网值见仓库 .state/easytier/easytier-local.md，不入库）
 network_name = "<NETWORK_NAME>"
 network_secret = "<NETWORK_SECRET>"
 

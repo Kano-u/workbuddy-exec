@@ -112,7 +112,7 @@ curl https://wb2api.kanou.ccwu.cc/v1/models -H "Authorization: Bearer <YOUR_API_
 6. WebSocket（`Upgrade: websocket`）清掉 `sec-websocket-*` 后 fetch 上游取 `webSocket`，双 `WebSocketPair` 双向转发（NextTodo `/api/v1/sync` 依赖）
 7. 上游 `Location` 重写为 Worker 域名；`*.workers.dev` 国内 DNS 被污染，Worker 仅作备用（现网 `wb2api.kanou.ccwu.cc` 已改为命名隧道）
 
-部署前把 `.state/wrangler.local.toml` 复制为技能目录的 `wrangler.toml` 再 `npx --yes wrangler@latest deploy`；公开仓库中的 `wrangler.toml` 只有占位符。
+部署前把 `.state/cloudflare/wrangler.local.toml` 复制为技能目录的 `wrangler.toml` 再 `npx --yes wrangler@latest deploy`；公开仓库中的 `wrangler.toml` 只有占位符。
 
 ## WAF 与 Cloudflare 命名隧道
 
@@ -132,10 +132,10 @@ WorkBuddy 分享网关前置腾讯云 WAF，按请求**内容特征**拦截（�
 - wb2api 版本：`wb2api-panel v2026.12.16.1225`（linux-amd64）
 - 本地数据来源：`D:\0\Downloads\wb2api-panel - 复制`
 - 已导入 `config.json`、`auths/`、`data/`；共 3 个账号（2 个可用、1 个禁用，禁用账号 `0534c42e…`）
-- NextTodo：从用户 Fork `Kano-u/NextTodo` 构建，数据 `/workspace/nexttodo/data`，管理员/API token 见 `.state/nexttodo-local.md`
+- NextTodo：从用户 Fork `Kano-u/NextTodo` 构建，数据 `/workspace/nexttodo/data`，管理员/API token 见 `.state/nexttodo/nexttodo-local.md`
 - dsh：`@deepseek-ai/dsh@0.3.0-rc.2`，独立 Node 24 在 `/workspace/dsh/node`，模型走 wb2api `http://127.0.0.1:7863/v1`（默认 `cn:deepseek-v4.1-flash`）
 - 命名隧道入口：`https://wb2api.kanou.ccwu.cc`（wb2api）、`https://nexttodo.kanou.ccwu.cc`（NextTodo）、`https://dsh.kanou.ccwu.cc`（dsh），共用隧道 `wb2api-dsh`
-- 入口汇总见 `.state/cloudflare-local.md`、`.state/nexttodo-local.md`、`.state/tunnel-local.md`
+- 入口汇总见 `.state/cloudflare/cloudflare-local.md`、`.state/nexttodo/nexttodo-local.md`、`.state/cloudflare/tunnel-local.md`
 - 更新日期：2026-12-16
 
 ## 重新部署

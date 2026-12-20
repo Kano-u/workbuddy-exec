@@ -68,7 +68,7 @@ nohup ./nexttodo-server serve >>/workspace/nexttodo/run.log 2>&1 &
 - 首次启动日志打印 **setup code**，用于 `/api/v1/auth/setup` 创建管理员（或 `nexttodo-server create-admin <username>`）
 - 登录：`POST https://nexttodo.kanou.ccwu.cc/api/v1/auth/login`，响应返回 `secret` 并设置 `nt_session` Cookie
 - MCP 需要 `kind: "api"` 的 token：登录后用 `POST /api/v1/tokens {"name":"cloud-mcp","scope":"write"}` 创建，secret 只显示一次；MCP 401 `登录已失效，请重新登录` 时先 `GET /api/v1/tokens` 检查并重建
-- 实际管理员/API token 见 `.state/nexttodo-local.md`
+- 实际管理员/API token 见 `.state/nexttodo/nexttodo-local.md`
 
 ## 安卓本机模式 → 云端服务器模式
 

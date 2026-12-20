@@ -21,7 +21,7 @@ description: 在 WorkBuddy 云端沙箱中部署和接入 NextTodo（待办/任�
 - `.agents/skills/workbuddy2api-deploy/SKILL.md`（`combined_server.py`、WorkBuddy 沙箱控制接口、`wbrun`、`restart-3000.sh`）
 - `.agents/skills/cloudflare-worker-gateway/SKILL.md`（Cloudflare Worker 部署与自定义域名）
 
-实际部署值保存在 `.state/nexttodo-local.md`（已 gitignore，不能提交）。
+实际部署值保存在 `.state/nexttodo/nexttodo-local.md`（已 gitignore，不能提交）。
 
 ## 架构
 
@@ -174,7 +174,7 @@ Worker 源码：`.agents/skills/cloudflare-worker-gateway/src/index.js`。
 5. 部署前临时使用真实配置：
 
 ```bash
-cp .state/wrangler.local.toml .agents/skills/cloudflare-worker-gateway/wrangler.toml
+cp .state/cloudflare/wrangler.local.toml .agents/skills/cloudflare-worker-gateway/wrangler.toml
 cd .agents/skills/cloudflare-worker-gateway
 HTTPS_PROXY=http://127.0.0.1:10808 HTTP_PROXY=http://127.0.0.1:10808 \
   npx --yes wrangler@latest deploy
@@ -300,4 +300,4 @@ curl -sS -H "X-Share-Code: $S" -H "X-NextTodo-Authorization: Bearer $T" \
 - Skill：`.agents/skills/nexttodo-deploy/SKILL.md`
 - 代理与自动启动：`.agents/skills/workbuddy2api-deploy/assets/combined_server.py`
 - Worker：`.agents/skills/cloudflare-worker-gateway/src/index.js`
-- 实际部署值（不提交）：`.state/nexttodo-local.md`
+- 实际部署值（不提交）：`.state/nexttodo/nexttodo-local.md`

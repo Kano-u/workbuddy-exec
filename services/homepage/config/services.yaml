@@ -8,14 +8,23 @@
         href: /panel/
         description: WorkBuddy2API 面板
         icon: mdi-api
+        widget:
+          type: customapi
+          url: http://127.0.0.1:3000/panel/api/overview
+          method: GET
+          refreshInterval: 60000
+          display: dynamic-list
+          mappings:
+            items: accounts
+            name: nickname
+            label: credits
+            format: number
+            suffix: 积分
+            target: /panel/
     - Beszel:
         href: /beszel/
         description: 主机监控
         icon: mdi-monitor-dashboard
-    - WeRSS:
-        href: /
-        description: 微信公众号 RSS
-        icon: mdi-rss
     - 工作台:
         href: /workbench/
         description: 控制面、文件传输与诊断

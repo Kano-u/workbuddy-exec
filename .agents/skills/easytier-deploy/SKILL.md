@@ -13,7 +13,7 @@ description: 在 WorkBuddy 云端沙箱（云电脑）里安装、配置、启�
 - `assets/config.example.toml`：可用的云端普通节点配置模板
 - `assets/start.sh`：启动脚本（含沙箱出口直连规则与进程检查）
 
-现网真实值（分享链接、网络名/密钥、公网节点 IP 等）在仓库 `.state/easytier-local.md`（`.state/` 已 gitignore，不提交）。相关 skill：
+现网真实值（分享链接、网络名/密钥、公网节点 IP 等）在仓库 `.state/easytier/easytier-local.md`（`.state/` 已 gitignore，不提交）。相关 skill：
 - `.agents/skills/workbuddy2api-deploy/SKILL.md`（沙箱访问、`__exec`/`__upload`、3000 端口 `combined_server.py`、`restart-3000.sh`）
 - `.agents/skills/nexttodo-deploy/SKILL.md`、`.agents/skills/dsh-deploy/SKILL.md`
 
@@ -26,7 +26,7 @@ description: 在 WorkBuddy 云端沙箱（云电脑）里安装、配置、启�
 | 配置文件 | `/workspace/easytier/config.toml` |
 | 启动脚本 | `/workspace/easytier/start.sh` |
 | 日志/PID | `/workspace/easytier/easytier.log`、`/workspace/easytier/easytier.pid` |
-| 网络名 | `TCP+UDP\|默认`（密钥见 `.state/easytier-local.md`） |
+| 网络名 | `TCP+UDP\|默认`（密钥见 `.state/easytier/easytier-local.md`） |
 | 公共节点 | `tcp://sh.akkio.cc:33355`（实测解析 `47.102.253.17`） |
 | 云端虚拟 IP | `10.26.26.4/24`，主机名 `cloud`，设备名 `et_cloud` |
 | Windows ASUS | `10.26.26.2/24`（EasyTier Web 控制器管理，连同一个 akkio 公共节点） |
@@ -90,7 +90,7 @@ EasyTier 只创建虚拟网卡，不会自动暴露端口。通过 `10.26.26.4` 
 - `/v1/*`、`/panel/*` → wb2api
 - `/dsh`、`/dsh/*` → dsh（会注入 token，但当前跟进请求返回 `403 forbidden`，此路由尚未完全打通）
 - 共享 IP 源上 `/sw.js` 返回 404，避免 NextTodo 的根作用域 Service Worker 劫持 `/dsh/`
-- 详细改动见 `.agents/skills/workbuddy2api-deploy/assets/combined_server.py` 与 `.state/combined_server.py`
+- 详细改动见 `.agents/skills/workbuddy2api-deploy/assets/combined_server.py` 与 `.state/wbconnect/combined_server.py`
 
 ## 部署步骤
 

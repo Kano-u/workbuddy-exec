@@ -31,11 +31,11 @@ Homepage（Next.js）原生不支持子路径，前端大量硬编码 `fetch("/a
 
 ```bash
 # 1) 本地上传源码（GitHub v2.10.0 tag tarball，约 8.2MB）与仓库配置
-tar --exclude=.git --exclude=.state -C D:/2/wbexec -czf D:/2/wbexec/.state/wbexec.tar.gz .
+tar --exclude=.git --exclude=.state -C D:/2/wbexec -czf D:/2/wbexec/.state/wbexec/wbexec.tar.gz .
 # homepage v2.10.0 源码：https://codeload.github.com/gethomepage/homepage/tar.gz/refs/tags/v2.10.0
 export MSYS_NO_PATHCONV=1
 LINK="https://<SANDBOX_HOST>/?sharecode=<CODE>"
-python D:/2/wb-connect/client/wbexec.py --url "$LINK" --upload D:/2/wbexec/.state/wbexec.tar.gz --remote /tmp/wbexec.tar.gz
+python D:/2/wb-connect/client/wbexec.py --url "$LINK" --upload D:/2/wbexec/.state/wbexec/wbexec.tar.gz --remote /tmp/wbexec.tar.gz
 python D:/2/wb-connect/client/wbexec.py --url "$LINK" --upload /tmp/homepage-src.tar.gz --remote /tmp/homepage-src.tar.gz
 python D:/2/wb-connect/client/wbexec.py --url "$LINK" -- 'set -e; tar -xzf /tmp/wbexec.tar.gz -C /workspace/workbuddy-exec; chmod 755 /workspace/workbuddy-exec/services/homepage/*.sh; mkdir -p /workspace/homepage; nohup bash -c "HOMEPAGE_SRC_TAR=/tmp/homepage-src.tar.gz bash /workspace/workbuddy-exec/services/homepage/build.sh" >/workspace/homepage/build.log 2>&1 & echo $!'
 ```
