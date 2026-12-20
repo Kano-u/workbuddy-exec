@@ -91,6 +91,10 @@ ensure_upstreams() {
   if [[ -f "$openlist_start" ]]; then
     bash "$openlist_start" || true
   fi
+  local weress_start="$ROOT_DIR/services/we-mp-rss/start.sh"
+  if [[ -f "$weress_start" ]]; then
+    bash "$weress_start" || true
+  fi
   if [[ -f /workspace/wb-backup/start.sh ]]; then
     bash /workspace/wb-backup/start.sh || true
   fi

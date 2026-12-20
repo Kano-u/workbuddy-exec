@@ -14,6 +14,7 @@
   ├─ /homepage/    → Homepage :3005    （services/routes.d/homepage.conf，basePath=/homepage）
   ├─ /filebrowser/ → FileBrowser :8080 （services/routes.d/filebrowser.conf，baseURL=/filebrowser）
   ├─ /openlist/    → OpenList :5244    （services/routes.d/openlist.conf，site_url=/openlist，保留前缀）
+  ├─ /rss/         → WeRSS :8001       （services/routes.d/weress.conf，剥离 /rss 前缀，注入管理员 JWT 免登录）
   ├─ /glances/     → Glances :61208    （services/routes.d/glances.conf，剥离 /glances 前缀）
   ├─ /desktop/     → Selkies 云桌面 :6080（services/routes.d/desktop.conf，剥离 /desktop 前缀，WebSocket）
   ├─ /panel/ /v1/  → wb2api :7863     （services/routes.d/wb2api.conf）
@@ -41,6 +42,9 @@
 | `services/routes.d/openlist.conf` | `/openlist` → `/openlist/`、`/openlist/*` 保留前缀反代到 OpenList（`site_url=/openlist`）；分享网关会用自己的 Bearer 覆盖客户端 `Authorization`，路由无条件注入 admin token 免登录 |
 | `services/openlist/start.sh` | 拉起 OpenList（`127.0.0.1:5244`），启动前把 `/workspace/openlist/data/config.json` 规整为回环监听 + `site_url=/openlist`（兼容从 Windows 迁来的数据） |
 | `services/routes.d/glances.conf` | `/glances` → `/glances/`、`/glances/*` 剥离前缀反代到 Glances（WebUI/API 使用相对 URL） |
+| `services/we-mp-rss/start.sh` | 拉起 WeRSS（we-mp-rss，`127.0.0.1:8001`，venv `/workspace/we-mp-rss/venv`，源码来自 `Kano-u/we-mp-rss` 分支 `deploy/rss-subpath`），首次启动从 `config.example.yaml` 复制 `config.yaml` |
+| `services/routes.d/weress.conf` | `/rss` → `/rss/`、`/rss/*` 剥离前缀反代到 WeRSS；分享网关覆盖客户端 `Authorization`，路由无条件注入长期管理员 JWT（`WEMP_ADMIN_JWT`）免登录 |
+| `services/we-mp-rss/README.md` | WeRSS 部署说明（分支、`/rss/` 前端重建、环境与本地补丁） |
 | `services/glances/start.sh` | 拉起 Glances 5 中文版（`127.0.0.1:61208`，venv `/workspace/glances/venv`，源码来自 `Kano-u/glances` 分支 `feature/zh-cn-localization`），首次启动从 `glances.conf` 复制模板 |
 | `services/glances/glances.conf` | Glances Web 配置模板（`127.0.0.1:61208`、`webui_allowed_hosts`） |
 | `services/routes.d/desktop.conf` | `/desktop` → `/desktop/`、`/desktop/*` 剥离前缀反代到云桌面（Selkies WebSocket 流式传输） |
@@ -51,7 +55,7 @@
 | `services/desktop/README.md` | 云桌面使用说明（访问入口、Electron 应用安装、限制） |
 | `scripts/boot.sh` | 拉起 wb2api/dsh 上游，再启动 wb-connect 栈；`watch` 用于保活 |
 | `scripts/bootstrap.sh` | 安装 nginx、写 `/workspace/etc/wb.env`、构建 wb-connect 二进制并启动 |
-| `stack.env.example` | 配置模板（通用 + dsh/wb2api/Beszel/Homepage/FileBrowser/Glances/Desktop/OpenList） |
+| `stack.env.example` | 配置模板（通用 + dsh/wb2api/Beszel/Homepage/FileBrowser/Glances/Desktop/OpenList/WeRSS） |
 
 ## 部署
 
@@ -66,7 +70,7 @@ SANDBOX_HOST=<sandbox>.app.workbuddy.host PUBLIC_SCHEME=https bash scripts/boots
 
 `bootstrap.sh` 会：
 1. 安装 nginx（`SKIP_INSTALL=1` 可跳过）；
-2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`SERVICES_FILE`/`WB_STATE_DIR`/`WB_WORKBENCH_BIND`/`WB_WORKBENCH_PORT`/`BESZEL_*`/`HOMEPAGE_*`/`FILEBROWSER_*`/`GLANCES_*`/`DESKTOP_*`/`OPENLIST_*`；
+2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`SERVICES_FILE`/`WB_STATE_DIR`/`WB_WORKBENCH_BIND`/`WB_WORKBENCH_PORT`/`BESZEL_*`/`HOMEPAGE_*`/`FILEBROWSER_*`/`GLANCES_*`/`DESKTOP_*`/`OPENLIST_*`/`WEMP_*`；
 3. 缺少 wb-connect Go 二进制时调用 `/workspace/wb-connect/scripts/build-go.sh`；
 4. 调用 `scripts/boot.sh` 拉起 wb2api/dsh 上游并启动 wb-connect 栈。
 

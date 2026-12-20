@@ -102,6 +102,18 @@
       "route": {
         "mode": "manual"
       }
+    },
+    {
+      "name": "weress",
+      "title": "WeRSS",
+      "public_paths": [
+        "/rss/"
+      ],
+      "upstream": "127.0.0.1:8001",
+      "websocket": true,
+      "route": {
+        "mode": "manual"
+      }
     }
   ]
 }
