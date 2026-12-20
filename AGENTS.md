@@ -4,6 +4,12 @@
 通用反向代理、控制面、钩子引擎在独立仓库 **wb-connect**（默认 `/workspace/wb-connect`，本机 `D:/2/wb-connect`）。
 选择入口时严格遵守以下优先级：
 
+## 本机仓库位置
+
+- **wbexec**（本仓库）：`D:/2/wbexec`（GitHub `Kano-u/workbuddy-exec`）— 沙箱服务配置（routes/hooks/boot/bootstrap/stack.env）。
+- **wb-connect**：`D:/2/wb-connect`（GitHub `Kano-u/wb-connect`）— 通用反向代理、控制面、鉴权钩子与客户端。
+- **wb-backup**：`D:/2/wb-backup`（GitHub `Kano-u/wb-backup`）— 沙箱备份清单与脚本（restic 本地仓库、每日 03:30 调度、OpenList 镜像），部署到沙箱 `/workspace/wb-backup`，由 `scripts/boot.sh` 拉起调度。
+
 ## 访问入口优先级
 
 1. **直连（首选）**：WorkBuddy 分享链接 `https://<sandbox>.app.workbuddy.host/...`（必须带 `?sharecode=...`）。
