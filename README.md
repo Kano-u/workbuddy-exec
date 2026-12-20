@@ -13,6 +13,7 @@
   ├─ /beszel/      → Beszel hub :8090 （services/routes.d/beszel.conf）
   ├─ /homepage/    → Homepage :3005    （services/routes.d/homepage.conf，basePath=/homepage）
   ├─ /filebrowser/ → FileBrowser :8080 （services/routes.d/filebrowser.conf，baseURL=/filebrowser）
+  ├─ /glances/     → Glances :61208    （services/routes.d/glances.conf，剥离 /glances 前缀）
   ├─ /panel/ /v1/  → wb2api :7863     （services/routes.d/wb2api.conf）
   └─ /_internal/*  → edge-helper 钩子 （services/hooks.json）
 ```
@@ -35,9 +36,12 @@
 | `services/routes.d/filebrowser.conf` | `/filebrowser` → `/filebrowser/`、`/filebrowser/*` 保留前缀反代到 FileBrowser（http.baseURL=/filebrowser） |
 | `services/filebrowser/start.sh` | 拉起 FileBrowser Quantum（`127.0.0.1:8080`），首次启动从 `config.yaml` 复制模板 |
 | `services/filebrowser/config.yaml` | FileBrowser Quantum 配置模板（`noauth` 免登录、admin 与根目录由 `/workspace/etc/filebrowser.env` 展开） |
+| `services/routes.d/glances.conf` | `/glances` → `/glances/`、`/glances/*` 剥离前缀反代到 Glances（WebUI/API 使用相对 URL） |
+| `services/glances/start.sh` | 拉起 Glances 5（`127.0.0.1:61208`，venv `/workspace/glances/venv`），首次启动从 `glances.conf` 复制模板 |
+| `services/glances/glances.conf` | Glances Web 配置模板（`127.0.0.1:61208`、`webui_allowed_hosts`） |
 | `scripts/boot.sh` | 拉起 wb2api/dsh 上游，再启动 wb-connect 栈；`watch` 用于保活 |
 | `scripts/bootstrap.sh` | 安装 nginx、写 `/workspace/etc/wb.env`、构建 wb-connect 二进制并启动 |
-| `stack.env.example` | 配置模板（通用 + dsh/wb2api/Beszel/Homepage/FileBrowser） |
+| `stack.env.example` | 配置模板（通用 + dsh/wb2api/Beszel/Homepage/FileBrowser/Glances） |
 
 ## 部署
 
@@ -52,7 +56,7 @@ SANDBOX_HOST=<sandbox>.app.workbuddy.host PUBLIC_SCHEME=https bash scripts/boots
 
 `bootstrap.sh` 会：
 1. 安装 nginx（`SKIP_INSTALL=1` 可跳过）；
-2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`SERVICES_FILE`/`WB_STATE_DIR`/`WB_WORKBENCH_BIND`/`WB_WORKBENCH_PORT`/`BESZEL_*`/`HOMEPAGE_*`/`FILEBROWSER_*`；
+2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`SERVICES_FILE`/`WB_STATE_DIR`/`WB_WORKBENCH_BIND`/`WB_WORKBENCH_PORT`/`BESZEL_*`/`HOMEPAGE_*`/`FILEBROWSER_*`/`GLANCES_*`；
 3. 缺少 wb-connect Go 二进制时调用 `/workspace/wb-connect/scripts/build-go.sh`；
 4. 调用 `scripts/boot.sh` 拉起 wb2api/dsh 上游并启动 wb-connect 栈。
 
@@ -108,10 +112,12 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env logs wbexec
 | `HOMEPAGE_APP_DIR` / `HOMEPAGE_ENV_FILE` | Homepage 目录与环境文件，默认 `/workspace/homepage`、`/workspace/etc/homepage.env`（`HOMEPAGE_BASE_PATH=/homepage`、`HOMEPAGE_ALLOWED_HOSTS`） |
 | `FILEBROWSER_HOST:FILEBROWSER_PORT` | FileBrowser 上游，默认 `127.0.0.1:8080` |
 | `FILEBROWSER_APP_DIR` / `FILEBROWSER_ENV_FILE` | FileBrowser 目录与环境文件，默认 `/workspace/filebrowser`、`/workspace/etc/filebrowser.env`（`FILEBROWSER_BASE_URL=/filebrowser`、`FILEBROWSER_ROOT=/workspace`、`FILEBROWSER_ADMIN_USER`/`FILEBROWSER_ADMIN_PASSWORD`） |
+| `GLANCES_HOST:GLANCES_PORT` | Glances 上游，默认 `127.0.0.1:61208` |
+| `GLANCES_APP_DIR` / `GLANCES_ENV_FILE` | Glances 目录与环境文件，默认 `/workspace/glances`、`/workspace/etc/glances.env`（venv `/workspace/glances/venv`，`GLANCES_CONFIG=/workspace/glances/glances.conf`） |
 
 路由片段支持占位符：`@@SANDBOX_HOST@@`、`@@PUBLIC_SCHEME@@`、`@@DSH_HOST@@`、`@@DSH_PORT@@`、`@@WB2API_HOST@@`、`@@WB2API_PORT@@` 等，配置里的任意 `KEY` 都可写成 `@@KEY@@`。
 
-`services/services.json` 使用 wb-connect schema 2，五个现有服务（dsh、wb2api、Beszel、Homepage、FileBrowser）均以 `route.mode=manual` 登记，路由仍由
+`services/services.json` 使用 wb-connect schema 2，六个现有服务（dsh、wb2api、Beszel、Homepage、FileBrowser、Glances）均以 `route.mode=manual` 登记，路由仍由
 `services/routes.d/*.conf` 提供；清单只用于 `/workbench/` 的服务入口展示，不生成 nginx 配置。
 异步任务、文件传输、显式目录导出（`WB_SNAPSHOT_TIMEOUT`）、项目目录同步（`WB_SYNC_TIMEOUT`、`WB_SYNC_RCLONE_CONFIG`）、工作台、日志轮转与诊断的可选配置项见 `stack.env.example`（默认值在 wb-connect）。
 

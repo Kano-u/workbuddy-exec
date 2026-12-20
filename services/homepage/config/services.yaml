@@ -25,6 +25,10 @@
         href: /beszel/
         description: 主机监控
         icon: mdi-monitor-dashboard
+    - Glances:
+        href: /glances/
+        description: 实时系统监控（CPU/内存/进程/网络）
+        icon: mdi-chart-line
     - 工作台:
         href: /workbench/
         description: 控制面、文件传输与诊断

@@ -78,6 +78,10 @@ ensure_upstreams() {
   if [[ -f "$filebrowser_start" ]]; then
     bash "$filebrowser_start" || true
   fi
+  local glances_start="$ROOT_DIR/services/glances/start.sh"
+  if [[ -f "$glances_start" ]]; then
+    bash "$glances_start" || true
+  fi
 }
 
 ensure_stack() {

@@ -114,6 +114,12 @@ FILEBROWSER_PORT=8080
 FILEBROWSER_APP_DIR=/workspace/filebrowser
 FILEBROWSER_ENV_FILE=/workspace/etc/filebrowser.env
 
+# Glances：/glances/* -> GLANCES_HOST:GLANCES_PORT（nginx 剥离 /glances 前缀）
+GLANCES_HOST=127.0.0.1
+GLANCES_PORT=61208
+GLANCES_APP_DIR=/workspace/glances
+GLANCES_ENV_FILE=/workspace/etc/glances.env
+
 WB_STATE_DIR=$WB_CONNECT_DIR/.state
 PYTHON_BIN=$PYTHON_BIN
 NGINX_BIN=nginx
@@ -140,7 +146,11 @@ else
     "FILEBROWSER_HOST=127.0.0.1" \
     "FILEBROWSER_PORT=8080" \
     "FILEBROWSER_APP_DIR=/workspace/filebrowser" \
-    "FILEBROWSER_ENV_FILE=/workspace/etc/filebrowser.env"; do
+    "FILEBROWSER_ENV_FILE=/workspace/etc/filebrowser.env" \
+    "GLANCES_HOST=127.0.0.1" \
+    "GLANCES_PORT=61208" \
+    "GLANCES_APP_DIR=/workspace/glances" \
+    "GLANCES_ENV_FILE=/workspace/etc/glances.env"; do
     key="${line%%=*}"
     if ! grep -q "^$key=" "$CONFIG"; then
       echo "$line" >>"$CONFIG"

@@ -66,6 +66,18 @@
       "route": {
         "mode": "manual"
       }
+    },
+    {
+      "name": "glances",
+      "title": "Glances",
+      "public_paths": [
+        "/glances/"
+      ],
+      "upstream": "127.0.0.1:61208",
+      "websocket": false,
+      "route": {
+        "mode": "manual"
+      }
     }
   ]
 }
