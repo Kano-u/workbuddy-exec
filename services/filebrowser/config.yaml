@@ -1,0 +1,29 @@
+# FileBrowser Quantum v2 server configuration (values expanded from env by FileBrowser).
+http:
+  port: ${FILEBROWSER_PORT}
+  listen: "127.0.0.1"
+  baseURL: "${FILEBROWSER_BASE_URL}"
+  externalUrl: "${FILEBROWSER_EXTERNAL_URL}"
+  trustProxyHeaders: true
+  trustedProxies:
+    - "127.0.0.1/32"
+
+server:
+  database:
+    path: "${FILEBROWSER_DATA_DIR}/filebrowser.sqlite"
+  cacheDir: "${FILEBROWSER_DATA_DIR}/tmp"
+  sources:
+    - path: "${FILEBROWSER_ROOT}"
+      name: "Workspace"
+      config:
+        defaultEnabled: true
+
+auth:
+  methods:
+    # 免登录：每个请求直接认证为 adminUsername 对应的管理员（v2 源码 none.go）。
+    # 分享网关 sharecode 已是更强门禁；password 块保留用于回退与账号初始化。
+    noauth: true
+    password:
+      enabled: true
+      adminUsername: "${FILEBROWSER_ADMIN_USER}"
+      adminPassword: "${FILEBROWSER_ADMIN_PASSWORD}"

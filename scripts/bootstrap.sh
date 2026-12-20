@@ -108,6 +108,12 @@ HOMEPAGE_PORT=3005
 HOMEPAGE_APP_DIR=/workspace/homepage
 HOMEPAGE_ENV_FILE=/workspace/etc/homepage.env
 
+# FileBrowser：/filebrowser/* -> FILEBROWSER_HOST:FILEBROWSER_PORT（http.baseURL=/filebrowser）
+FILEBROWSER_HOST=127.0.0.1
+FILEBROWSER_PORT=8080
+FILEBROWSER_APP_DIR=/workspace/filebrowser
+FILEBROWSER_ENV_FILE=/workspace/etc/filebrowser.env
+
 WB_STATE_DIR=$WB_CONNECT_DIR/.state
 PYTHON_BIN=$PYTHON_BIN
 NGINX_BIN=nginx
@@ -130,7 +136,11 @@ else
     "HOMEPAGE_HOST=127.0.0.1" \
     "HOMEPAGE_PORT=3005" \
     "HOMEPAGE_APP_DIR=/workspace/homepage" \
-    "HOMEPAGE_ENV_FILE=/workspace/etc/homepage.env"; do
+    "HOMEPAGE_ENV_FILE=/workspace/etc/homepage.env" \
+    "FILEBROWSER_HOST=127.0.0.1" \
+    "FILEBROWSER_PORT=8080" \
+    "FILEBROWSER_APP_DIR=/workspace/filebrowser" \
+    "FILEBROWSER_ENV_FILE=/workspace/etc/filebrowser.env"; do
     key="${line%%=*}"
     if ! grep -q "^$key=" "$CONFIG"; then
       echo "$line" >>"$CONFIG"

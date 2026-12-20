@@ -74,6 +74,10 @@ ensure_upstreams() {
   if [[ -f "$homepage_start" ]]; then
     bash "$homepage_start" || true
   fi
+  local filebrowser_start="$ROOT_DIR/services/filebrowser/start.sh"
+  if [[ -f "$filebrowser_start" ]]; then
+    bash "$filebrowser_start" || true
+  fi
 }
 
 ensure_stack() {

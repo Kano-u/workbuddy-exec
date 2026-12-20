@@ -54,6 +54,18 @@
       "route": {
         "mode": "manual"
       }
+    },
+    {
+      "name": "filebrowser",
+      "title": "FileBrowser",
+      "public_paths": [
+        "/filebrowser/"
+      ],
+      "upstream": "127.0.0.1:8080",
+      "websocket": true,
+      "route": {
+        "mode": "manual"
+      }
     }
   ]
 }

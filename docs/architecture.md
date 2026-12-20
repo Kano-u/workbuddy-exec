@@ -32,6 +32,7 @@ nginx（wb-connect 提供，唯一公网端口）
   ├─ /panel/* /v1/*→ 127.0.0.1:7863  wb2api（services/routes.d/wb2api.conf）
   ├─ /beszel/*     → 127.0.0.1:8090  Beszel hub（services/routes.d/beszel.conf，剥离 /beszel 前缀）
   ├─ /homepage/*   → 127.0.0.1:3005  Homepage（services/routes.d/homepage.conf，Next.js basePath=/homepage，保留前缀）
+  ├─ /filebrowser/*→ 127.0.0.1:8080  FileBrowser（services/routes.d/filebrowser.conf，http.baseURL=/filebrowser，保留前缀）
   ├─ /              → JSON 404（ROOT_CONF_FILE include，未部署根路径应用时的默认兜底）
   ├─ /_internal/dsh-auth   → edge-helper :3102（cookie-login 钩子，读 /workspace/dsh/web.token）
   ├─ /_internal/wb2api-key → edge-helper :3102（json-header 钩子，读 /workspace/wb2api/config.json）
@@ -42,6 +43,7 @@ nginx（wb-connect 提供，唯一公网端口）
   dsh     /workspace/dsh/start-web.sh   → 127.0.0.1:3080
   Beszel  /workspace/beszel/beszel      → 127.0.0.1:8090（由 services/beszel/start.sh 看护）
   Homepage /workspace/homepage/app/server.js → 127.0.0.1:3005（由 services/homepage/start.sh 看护）
+  FileBrowser /workspace/filebrowser/filebrowser → 127.0.0.1:8080（由 services/filebrowser/start.sh 看护）
 ```
 
 ## 2. 目录
@@ -54,8 +56,11 @@ nginx（wb-connect 提供，唯一公网端口）
 | `services/homepage/start.sh` | 拉起 Homepage 独立构建（Node `server.js`，`127.0.0.1:3005`），首次启动复制 `services/homepage/config/` 缺失配置 |
 | `services/homepage/build.sh` | 在沙箱内从 v2.10.0 源码打补丁（`homepage-basepath.patch`，`basePath=/homepage`）并 `pnpm build`，产物落到 `/workspace/homepage/app` |
 | `services/routes.d/homepage.conf` | `/homepage` → `/homepage/`、`/homepage/*` 保留前缀转发到 Homepage（Next.js basePath 需要完整前缀） |
+| `services/filebrowser/start.sh` | 拉起 FileBrowser Quantum（`127.0.0.1:8080`），首次启动从 `services/filebrowser/config.yaml` 复制配置模板；管理员与根目录来自 `/workspace/etc/filebrowser.env` |
+| `services/filebrowser/config.yaml` | FileBrowser Quantum 配置模板（`http.baseURL=/filebrowser`、`trustProxyHeaders`、数据目录、source `/workspace`、`noauth` 免登录 + password admin 回退） |
+| `services/routes.d/filebrowser.conf` | `/filebrowser` → `/filebrowser/`、`/filebrowser/*` 保留前缀转发到 FileBrowser（`http.baseURL` 需要完整前缀） |
 | `services/hooks.json` | 声明 `/_internal/dsh-auth`（cookie-login）与 `/_internal/wb2api-key`（json-header） |
-| `services/services.json` | schema 2 服务目录：dsh、wb2api、Beszel、Homepage 以 `route.mode=manual` 登记，仅用于工作台展示 |
+| `services/services.json` | schema 2 服务目录：dsh、wb2api、Beszel、Homepage、FileBrowser 以 `route.mode=manual` 登记，仅用于工作台展示 |
 | `services/beszel/start.sh` | 拉起 Beszel hub（`beszel serve --http 127.0.0.1:8090`）；`APP_URL` 指向 `/beszel/`，`AUTO_LOGIN` 自动登录唯一管理员 |
 | `services/routes.d/beszel.conf` | `/beszel` → `/beszel/`、`/beszel/*` 剥离前缀转发到 Beszel hub，支持 Upgrade |
 | `scripts/boot.sh` | 拉起 wb2api/dsh 上游，再调用 `$WB_CONNECT_DIR/bin/wbstack start`；`watch` 模式用于发布 3000 端口保活（30s 周期，配置变化自动热加载） |
@@ -100,12 +105,17 @@ HOMEPAGE_HOST=127.0.0.1
 HOMEPAGE_PORT=3005
 HOMEPAGE_APP_DIR=/workspace/homepage
 HOMEPAGE_ENV_FILE=/workspace/etc/homepage.env
+
+FILEBROWSER_HOST=127.0.0.1
+FILEBROWSER_PORT=8080
+FILEBROWSER_APP_DIR=/workspace/filebrowser
+FILEBROWSER_ENV_FILE=/workspace/etc/filebrowser.env
 ```
 
 `wb-connect/bin/wbstack` 会用配置里所有 `KEY` 渲染 `ROUTES_DIR/*.conf` 中的 `@@KEY@@` 占位符，再启动 nginx。
 异步任务（`WB_MAX_JOBS`/`WB_JOB_TIMEOUT` 等）、上传上限、显式目录导出（`WB_SNAPSHOT_TIMEOUT`）、项目目录同步（`WB_SYNC_TIMEOUT`、`WB_SYNC_RCLONE_CONFIG`）、日志轮转与诊断阈值等可选键见 `stack.env.example`。
-`services/services.json`（schema 2）中的四个服务全部使用 `route.mode=manual`：dsh/wb2api 需要手写路由里的
-自动登录、Authorization 注入与跳转，Beszel 使用 `/beszel/` 子路径与 `AUTO_LOGIN`，Homepage 使用 `/homepage/` 子路径并保留前缀（Next.js `basePath`）。`manual` 条目
+`services/services.json`（schema 2）中的五个服务全部使用 `route.mode=manual`：dsh/wb2api 需要手写路由里的
+自动登录、Authorization 注入与跳转，Beszel 使用 `/beszel/` 子路径与 `AUTO_LOGIN`，Homepage 使用 `/homepage/` 子路径并保留前缀（Next.js `basePath`），FileBrowser 使用 `/filebrowser/` 子路径并保留前缀（`http.baseURL` + `noauth` 免登录）。`manual` 条目
 只写入 `services-index.json` 供 `/workbench/` 展示，不生成 `rendered-services.d/*.conf`；现有路由与行为不变。
 升级时先更新 `wb-connect`，再让本仓库的 `SERVICES_FILE` 指向 schema 2 清单；旧版 wb-connect 不支持 schema 2。
 
@@ -128,6 +138,12 @@ HOMEPAGE_ENV_FILE=/workspace/etc/homepage.env
   启动 standalone Node 服务（`server.js`）；nginx 保留 `/homepage` 前缀转发（不做前缀剥离）。`basePath` 是
   Next.js 构建期配置，需用 `services/homepage/build.sh` 打补丁后重新构建；浏览器端 `fetch('/api/...')`
   由补丁统一加 `/homepage` 前缀，`HOMEPAGE_ALLOWED_HOSTS` 允许 `SANDBOX_HOST` 与本地回环。
+- FileBrowser：`services/filebrowser/start.sh` 读取 `/workspace/etc/filebrowser.env`，以 `http.baseURL=/filebrowser`
+  启动 FileBrowser Quantum（`127.0.0.1:8080`）；nginx 保留 `/filebrowser` 前缀转发。`trustProxyHeaders` +
+  `trustedProxies` 信任本机 nginx 的 `X-Forwarded-*`，`externalUrl` 只填 `https://@@SANDBOX_HOST@@`。
+  配置 `auth.methods.noauth: true` 免登录：每个请求直接认证为 `FILEBROWSER_ADMIN_USER` 对应的管理员（bypass 需要
+  `filebrowser_quantum_jwt` Cookie 的登录流程，也不依赖网关会剥离的 `Authorization`）；`password` 块保留作为回退，
+  `adminPassword` 每次启动重新应用，改密码需改 env 并重启。
 
 ## 5. 使用
 
