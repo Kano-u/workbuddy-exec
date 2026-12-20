@@ -126,6 +126,17 @@ DESKTOP_PORT=6080
 DESKTOP_APP_DIR=/workspace/desktop
 DESKTOP_ENV_FILE=/workspace/etc/desktop.env
 
+# RustDesk：/rustdesk-ws -> RUSTDESK_WS_HOST:RUSTDESK_WS_PORT（WSS 隧道到本机 RustDesk direct-IP 21118）
+RUSTDESK_WS_HOST=127.0.0.1
+RUSTDESK_WS_PORT=21120
+RUSTDESK_APP_DIR=/workspace/rustdesk
+RUSTDESK_ENV_FILE=/workspace/etc/rustdesk.env
+
+# RustDesk 自建中转的 WebSocket 入口：/rustdesk-id -> hbbs 21118、/rustdesk-relay -> hbbr 21119
+RUSTDESK_SERVER_WS_HOST=127.0.0.1
+RUSTDESK_SERVER_HBBS_WS_PORT=21118
+RUSTDESK_SERVER_HBBR_WS_PORT=21119
+
 # OpenList：/openlist/* -> OPENLIST_HOST:OPENLIST_PORT（site_url=/openlist，nginx 保留前缀）
 OPENLIST_HOST=127.0.0.1
 OPENLIST_PORT=5244
@@ -173,6 +184,13 @@ else
     "DESKTOP_PORT=6080" \
     "DESKTOP_APP_DIR=/workspace/desktop" \
     "DESKTOP_ENV_FILE=/workspace/etc/desktop.env" \
+    "RUSTDESK_WS_HOST=127.0.0.1" \
+    "RUSTDESK_WS_PORT=21120" \
+    "RUSTDESK_APP_DIR=/workspace/rustdesk" \
+    "RUSTDESK_ENV_FILE=/workspace/etc/rustdesk.env" \
+    "RUSTDESK_SERVER_WS_HOST=127.0.0.1" \
+    "RUSTDESK_SERVER_HBBS_WS_PORT=21118" \
+    "RUSTDESK_SERVER_HBBR_WS_PORT=21119" \
     "OPENLIST_HOST=127.0.0.1" \
     "OPENLIST_PORT=5244" \
     "OPENLIST_APP_DIR=/workspace/openlist" \

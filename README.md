@@ -53,6 +53,13 @@
 | `services/desktop/start.sh` | 拉起云桌面（`127.0.0.1:6080`，`selkies session --enable-basic-auth=false --session xfce`），幂等看护 |
 | `services/desktop/bin/run-browser`、`run-electron` | 云桌面内浏览器与 Electron 应用的启动包装器（`--no-sandbox --disable-gpu` 等容器标志） |
 | `services/desktop/README.md` | 云桌面使用说明（访问入口、Electron 应用安装、限制） |
+| `services/rustdesk/start.sh` | 拉起 RustDesk direct-IP 服务器（`0.0.0.0:22118`，`direct-server=Y`）和 WS↔TCP 桥（`127.0.0.1:21120`）；从 `/workspace/etc/rustdesk.env` 读 `RUSTDESK_PASSWORD` |
+| `services/rustdesk/rd_ws_bridge.py` | WS↔TCP 桥：`server` 沙箱侧（`/rustdesk-ws` → RustDesk 22118），`client` 本机侧（本地 21118 → WSS `/rustdesk-ws`） |
+| `services/routes.d/rustdesk.conf` | `/rustdesk-ws` 透传 WebSocket 到本机 RustDesk WS 桥 |
+| `scripts/rustdesk-bridge.sh` / `.cmd` | 本机启动 RustDesk 隧道（读取 `.state/rustdesk/local.env` 的分享链接与本地端口，监听 `127.0.0.1:21118`） |
+| `services/rustdesk-server/start.sh` | 拉起 RustDesk 自建中转 `hbbs`（21115/21116/21118）+ `hbbr`（21117/21119）；经 `/rustdesk-id`、`/rustdesk-relay` 的 WebSocket 为 PC/安卓两端中转（无需 EasyTier） |
+| `services/routes.d/rustdesk-server.conf` | `/rustdesk-id` → hbbs WebSocket 21118、`/rustdesk-relay` → hbbr WebSocket 21119（经分享网关 `?sharecode=...` 鉴权） |
+| `services/rustdesk-server/ws-registration.patch` | hbbs `src/rendezvous_server.rs` 补丁：OSS 1.1.16 的 WebSocket 注册/保活/中继路由支持 |
 | `scripts/boot.sh` | 拉起 wb2api/dsh 上游，再启动 wb-connect 栈；`watch` 用于保活 |
 | `scripts/bootstrap.sh` | 安装 nginx、写 `/workspace/etc/wb.env`、构建 wb-connect 二进制并启动 |
 | `stack.env.example` | 配置模板（通用 + dsh/wb2api/Beszel/Homepage/FileBrowser/Glances/Desktop/OpenList/WeRSS） |
@@ -133,6 +140,10 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env logs wbexec
 | `OPENLIST_HOST:OPENLIST_PORT` | OpenList 上游，默认 `127.0.0.1:5244` |
 | `OPENLIST_APP_DIR` / `OPENLIST_ENV_FILE` | OpenList 目录与环境文件，默认 `/workspace/openlist`、`/workspace/etc/openlist.env`（`OPENLIST_BIND`、`OPENLIST_DATA_DIR`、`OPENLIST_BASE_PATH=/openlist`） |
 | `OPENLIST_ADMIN_TOKEN` | 必填（仅云端 `wb.env`，不入库）：`openlist admin token` 的输出；分享网关会覆盖客户端 `Authorization`，路由无条件注入它实现免登录，缺键会让路由渲染失败 |
+| `RUSTDESK_WS_HOST:RUSTDESK_WS_PORT` | RustDesk WS 桥上游，默认 `127.0.0.1:21120`（`/rustdesk-ws` 路由） |
+| `RUSTDESK_APP_DIR` / `RUSTDESK_ENV_FILE` | RustDesk 目录与环境文件，默认 `/workspace/rustdesk`、`/workspace/etc/rustdesk.env`（含 `RUSTDESK_PASSWORD`、`RUSTDESK_DIRECT_PORT=22118`、`RUSTDESK_WS_BIND=127.0.0.1`、`RUSTDESK_WS_PORT=21120`；`RustDesk` 配置在 `/workspace/rustdesk/home/.config/rustdesk`） |
+| `RUSTDESK_SERVER_RELAY_HOST` 等 | 仅 `/workspace/etc/rustdesk-server.env`：`RUSTDESK_SERVER_RELAY_HOST=10.26.26.4`、`RUSTDESK_SERVER_HBBS_PORT=21116`、`RUSTDESK_SERVER_HBBR_PORT=21117`、`RUSTDESK_SERVER_DATA_DIR=/workspace/rustdesk-server/data`；服务端公钥在 `/workspace/rustdesk-server/data/id_ed25519.pub`。客户端启用 Use WebSocket，ID Server 填 `wss://<SANDBOX_HOST>/rustdesk-id?sharecode=...`，Relay Server 填 `wss://<SANDBOX_HOST>/rustdesk-relay?sharecode=...`，Key 填该公钥 |
+| `RUSTDESK_SERVER_WS_HOST` / `RUSTDESK_SERVER_HBBS_WS_PORT` / `RUSTDESK_SERVER_HBBR_WS_PORT` | RustDesk 中转的 WebSocket 上游，默认 `127.0.0.1` / `21118` / `21119`（`/rustdesk-id`、`/rustdesk-relay` 路由占位符） |
 
 路由片段支持占位符：`@@SANDBOX_HOST@@`、`@@PUBLIC_SCHEME@@`、`@@DSH_HOST@@`、`@@DSH_PORT@@`、`@@WB2API_HOST@@`、`@@WB2API_PORT@@` 等，配置里的任意 `KEY` 都可写成 `@@KEY@@`。
 

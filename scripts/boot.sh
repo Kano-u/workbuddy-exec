@@ -8,6 +8,8 @@
 #   easytier /workspace/easytier/start.sh   -> virtual net 10.26.26.4
 #   wb2api  /workspace/wb2api/wb2api        -> 127.0.0.1:7863
 #   dsh     /workspace/dsh/start-web.sh     -> 127.0.0.1:3080
+#   rustdesk services/rustdesk/start.sh     -> direct-IP :22118 + WS bridge 127.0.0.1:21120
+#   rustdesk-server services/rustdesk-server/start.sh -> self-hosted hbbs/hbbr (21116/21117) over EasyTier
 #   backup  /workspace/wb-backup/start.sh   -> daily 03:30 restic backup
 # Reverse proxy + control plane live in wb-connect (WB_CONNECT_DIR).
 set -euo pipefail
@@ -86,6 +88,14 @@ ensure_upstreams() {
   local desktop_start="$ROOT_DIR/services/desktop/start.sh"
   if [[ -f "$desktop_start" ]]; then
     bash "$desktop_start" || true
+  fi
+  local rustdesk_start="$ROOT_DIR/services/rustdesk/start.sh"
+  if [[ -f "$rustdesk_start" ]]; then
+    bash "$rustdesk_start" || true
+  fi
+  local rustdesk_server_start="$ROOT_DIR/services/rustdesk-server/start.sh"
+  if [[ -f "$rustdesk_server_start" ]]; then
+    bash "$rustdesk_server_start" || true
   fi
   local openlist_start="$ROOT_DIR/services/openlist/start.sh"
   if [[ -f "$openlist_start" ]]; then
