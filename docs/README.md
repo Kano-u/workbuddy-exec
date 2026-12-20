@@ -21,6 +21,7 @@
 | `.agents/skills/cloudflare-worker-gateway/SKILL.md` | Cloudflare Worker 网关与命名隧道（仅直连/EasyTier 不可用时） |
 | `.agents/skills/easytier-deploy/SKILL.md` | EasyTier 虚拟网（备用入口） |
 | `.agents/skills/glances-deploy/SKILL.md` | 部署/更新 Glances 5（`/glances/` 剥离前缀反代，Homepage 卡片） |
+| `.agents/skills/openlist-139yun-config/SKILL.md` | 配置 OpenList 中国移动云盘 139Yun（新的个人盘 + 账号密码回退，ego 浏览器取 Cookie，管理 API 写入） |
 
 现网真实域名、密钥与分享码不提交仓库，保存在 `.state/`（已 gitignore）：
 `cloudflare/cloudflare-local.md`、`cloudflare/tunnel-local.md`、`cloudflare/wrangler.local.toml`、`nexttodo/nexttodo-local.md`。
