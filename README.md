@@ -60,6 +60,11 @@
 | `services/rustdesk-server/start.sh` | 拉起 RustDesk 自建中转 `hbbs`（21115/21116/21118）+ `hbbr`（21117/21119）；经 `/rustdesk-id`、`/rustdesk-relay` 的 WebSocket 为 PC/安卓两端中转（无需 EasyTier） |
 | `services/routes.d/rustdesk-server.conf` | `/rustdesk-id` → hbbs WebSocket 21118、`/rustdesk-relay` → hbbr WebSocket 21119（经分享网关 `?sharecode=...` 鉴权） |
 | `services/rustdesk-server/ws-registration.patch` | hbbs `src/rendezvous_server.rs` 补丁：OSS 1.1.16 的 WebSocket 注册/保活/中继路由支持 |
+| `services/apollo-relay/start.sh` | 拉起 Apollo/Moonlight 中转的 wstunnel server（`ws://127.0.0.1:21130`），二进制 `/workspace/apollo-relay/wstunnel` |
+| `services/routes.d/apollo-relay.conf` | `/apollo-relay` 前缀透传 WebSocket 到 wstunnel server（经分享网关 Cookie 鉴权） |
+| `services/apollo-relay/README.md` | Apollo/Moonlight WSS 中转架构与客户端说明 |
+| `scripts/apollo-relay-pc.ps1` / `.cmd` | 本机启动 PC 反向隧道（读 `.state/apollo-relay/pc.env`，暴露 Apollo 的 TCP/UDP 端口到沙箱回环） |
+| `scripts/apollo-relay-phone.sh` | 手机（root/Termux 管理器）前台运行 wstunnel 客户端，把 `10.66.66.2` 的 Apollo 端口转发进沙箱中转 |
 | `scripts/boot.sh` | 拉起 wb2api/dsh 上游，再启动 wb-connect 栈；`watch` 用于保活 |
 | `scripts/bootstrap.sh` | 安装 nginx、写 `/workspace/etc/wb.env`、构建 wb-connect 二进制并启动 |
 | `stack.env.example` | 配置模板（通用 + dsh/wb2api/Beszel/Homepage/FileBrowser/Glances/Desktop/OpenList/WeRSS） |
@@ -144,6 +149,8 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env logs wbexec
 | `RUSTDESK_APP_DIR` / `RUSTDESK_ENV_FILE` | RustDesk 目录与环境文件，默认 `/workspace/rustdesk`、`/workspace/etc/rustdesk.env`（含 `RUSTDESK_PASSWORD`、`RUSTDESK_DIRECT_PORT=22118`、`RUSTDESK_WS_BIND=127.0.0.1`、`RUSTDESK_WS_PORT=21120`；`RustDesk` 配置在 `/workspace/rustdesk/home/.config/rustdesk`） |
 | `RUSTDESK_SERVER_RELAY_HOST` 等 | 仅 `/workspace/etc/rustdesk-server.env`：`RUSTDESK_SERVER_RELAY_HOST=10.26.26.4`、`RUSTDESK_SERVER_HBBS_PORT=21116`、`RUSTDESK_SERVER_HBBR_PORT=21117`、`RUSTDESK_SERVER_DATA_DIR=/workspace/rustdesk-server/data`；服务端公钥在 `/workspace/rustdesk-server/data/id_ed25519.pub`。客户端启用 Use WebSocket，ID Server 填 `wss://<SANDBOX_HOST>/rustdesk-id?sharecode=...`，Relay Server 填 `wss://<SANDBOX_HOST>/rustdesk-relay?sharecode=...`，Key 填该公钥 |
 | `RUSTDESK_SERVER_WS_HOST` / `RUSTDESK_SERVER_HBBS_WS_PORT` / `RUSTDESK_SERVER_HBBR_WS_PORT` | RustDesk 中转的 WebSocket 上游，默认 `127.0.0.1` / `21118` / `21119`（`/rustdesk-id`、`/rustdesk-relay` 路由占位符） |
+| `APOLLO_RELAY_WS_HOST` / `APOLLO_RELAY_WS_PORT` | Apollo/Moonlight 中转的 wstunnel 上游，默认 `127.0.0.1` / `21130`（`/apollo-relay` 路由占位符） |
+| `APOLLO_RELAY_APP_DIR` / `APOLLO_RELAY_ENV_FILE` | Apollo 中转目录与环境文件，默认 `/workspace/apollo-relay`、`/workspace/etc/apollo-relay.env`；服务端二进制 `/workspace/apollo-relay/wstunnel` |
 
 路由片段支持占位符：`@@SANDBOX_HOST@@`、`@@PUBLIC_SCHEME@@`、`@@DSH_HOST@@`、`@@DSH_PORT@@`、`@@WB2API_HOST@@`、`@@WB2API_PORT@@` 等，配置里的任意 `KEY` 都可写成 `@@KEY@@`。
 

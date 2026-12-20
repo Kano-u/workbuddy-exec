@@ -137,6 +137,13 @@ RUSTDESK_SERVER_WS_HOST=127.0.0.1
 RUSTDESK_SERVER_HBBS_WS_PORT=21118
 RUSTDESK_SERVER_HBBR_WS_PORT=21119
 
+# Apollo/Moonlight 中转（PC Apollo <-> 手机 Moonlight，经分享网关的 WSS 隧道）：
+# /apollo-relay -> wstunnel server，PC/手机端 wstunnel client 用 Cookie 鉴权
+APOLLO_RELAY_WS_HOST=127.0.0.1
+APOLLO_RELAY_WS_PORT=21130
+APOLLO_RELAY_APP_DIR=/workspace/apollo-relay
+APOLLO_RELAY_ENV_FILE=/workspace/etc/apollo-relay.env
+
 # OpenList：/openlist/* -> OPENLIST_HOST:OPENLIST_PORT（site_url=/openlist，nginx 保留前缀）
 OPENLIST_HOST=127.0.0.1
 OPENLIST_PORT=5244
@@ -191,6 +198,10 @@ else
     "RUSTDESK_SERVER_WS_HOST=127.0.0.1" \
     "RUSTDESK_SERVER_HBBS_WS_PORT=21118" \
     "RUSTDESK_SERVER_HBBR_WS_PORT=21119" \
+    "APOLLO_RELAY_WS_HOST=127.0.0.1" \
+    "APOLLO_RELAY_WS_PORT=21130" \
+    "APOLLO_RELAY_APP_DIR=/workspace/apollo-relay" \
+    "APOLLO_RELAY_ENV_FILE=/workspace/etc/apollo-relay.env" \
     "OPENLIST_HOST=127.0.0.1" \
     "OPENLIST_PORT=5244" \
     "OPENLIST_APP_DIR=/workspace/openlist" \

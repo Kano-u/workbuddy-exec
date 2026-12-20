@@ -10,6 +10,7 @@
 #   dsh     /workspace/dsh/start-web.sh     -> 127.0.0.1:3080
 #   rustdesk services/rustdesk/start.sh     -> direct-IP :22118 + WS bridge 127.0.0.1:21120
 #   rustdesk-server services/rustdesk-server/start.sh -> self-hosted hbbs/hbbr (21116/21117) over EasyTier
+#   apollo-relay services/apollo-relay/start.sh -> wstunnel server for Apollo/Moonlight over the share gateway
 #   backup  /workspace/wb-backup/start.sh   -> daily 03:30 restic backup
 # Reverse proxy + control plane live in wb-connect (WB_CONNECT_DIR).
 set -euo pipefail
@@ -96,6 +97,10 @@ ensure_upstreams() {
   local rustdesk_server_start="$ROOT_DIR/services/rustdesk-server/start.sh"
   if [[ -f "$rustdesk_server_start" ]]; then
     bash "$rustdesk_server_start" || true
+  fi
+  local apollo_relay_start="$ROOT_DIR/services/apollo-relay/start.sh"
+  if [[ -f "$apollo_relay_start" ]]; then
+    bash "$apollo_relay_start" || true
   fi
   local openlist_start="$ROOT_DIR/services/openlist/start.sh"
   if [[ -f "$openlist_start" ]]; then
