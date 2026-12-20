@@ -14,9 +14,22 @@ server:
   cacheDir: "${FILEBROWSER_DATA_DIR}/tmp"
   sources:
     - path: "${FILEBROWSER_ROOT}"
-      name: "Workspace"
+      name: "Root"
       config:
         defaultEnabled: true
+        rules:
+          # 根目录源：伪文件系统/高频变动目录不进索引（保持 UI/API 可浏览），
+          # 否则例行扫描会反复重扫 /proc 的 PID 目录等。
+          - folderPath: "/proc"
+            viewable: true
+          - folderPath: "/sys"
+            viewable: true
+          - folderPath: "/dev"
+            viewable: true
+          - folderPath: "/run"
+            viewable: true
+          - folderPath: "/tmp"
+            viewable: true
 
 auth:
   methods:

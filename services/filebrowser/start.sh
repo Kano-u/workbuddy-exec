@@ -6,7 +6,7 @@ APP_DIR="${FILEBROWSER_APP_DIR:-/workspace/filebrowser}"
 ENV_FILE="${FILEBROWSER_ENV_FILE:-/workspace/etc/filebrowser.env}"
 PORT="${FILEBROWSER_PORT:-8080}"
 BASE_URL="${FILEBROWSER_BASE_URL:-/filebrowser}"
-ROOT="${FILEBROWSER_ROOT:-/workspace}"
+ROOT="${FILEBROWSER_ROOT:-/}"
 DATA_DIR="${FILEBROWSER_DATA_DIR:-/workspace/filebrowser/data}"
 ADMIN_USER="${FILEBROWSER_ADMIN_USER:-admin}"
 

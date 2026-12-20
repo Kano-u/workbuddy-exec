@@ -13,7 +13,7 @@ description: 在 WorkBuddy 云端沙箱部署、更新、排查 FileBrowser Quan
 - 本仓库 `services/filebrowser/config.yaml`：配置模板（`http.baseURL=/filebrowser`、`trustProxyHeaders`、`trustedProxies`、SQLite/cache、source `/workspace`、`auth.methods.noauth: true` 免登录 + password admin 回退）
 - 本仓库 `services/routes.d/filebrowser.conf`：`/filebrowser` → 302 `/filebrowser/`；`/filebrowser/*` 保留前缀反代到 `FILEBROWSER_HOST:FILEBROWSER_PORT`，不剥离前缀
 - 本仓库 `scripts/boot.sh`、`scripts/bootstrap.sh`、`stack.env.example`、`services/services.json`：看护、配置键（`FILEBROWSER_*`）、manual 服务目录
-- 环境文件 `/workspace/etc/filebrowser.env`（600）：`FILEBROWSER_APP_DIR`、`FILEBROWSER_PORT=8080`、`FILEBROWSER_BASE_URL=/filebrowser`、`FILEBROWSER_ROOT=/workspace`、`FILEBROWSER_DATA_DIR=/workspace/filebrowser/data`、`FILEBROWSER_ADMIN_USER`、`FILEBROWSER_ADMIN_PASSWORD`
+- 环境文件 `/workspace/etc/filebrowser.env`（600）：`FILEBROWSER_APP_DIR`、`FILEBROWSER_PORT=8080`、`FILEBROWSER_BASE_URL=/filebrowser`、`FILEBROWSER_ROOT=/`、`FILEBROWSER_DATA_DIR=/workspace/filebrowser/data`、`FILEBROWSER_ADMIN_USER`、`FILEBROWSER_ADMIN_PASSWORD`
 - 本地私有记录：`.state/filebrowser/filebrowser.env`（管理员密码）、`.state/filebrowser/filebrowser-cloud.md`
 
 ## 现网部署（2026-12-19）
@@ -23,7 +23,7 @@ description: 在 WorkBuddy 云端沙箱部署、更新、排查 FileBrowser Quan
 | 版本 | `v2.1.0-stable`（`linux-amd64-filebrowser`，约 28 MB） |
 | 应用目录 | `/workspace/filebrowser`（`filebrowser` 二进制、`config.yaml`、`run.log`、`run.pid`） |
 | 数据目录 | `/workspace/filebrowser/data`（`filebrowser.sqlite` + WAL、`tmp/` 缩略图与搜索索引缓存） |
-| 源目录 | `/workspace`（source 名 `Workspace`） |
+| 源目录 | `/`（source 名 `Root`；2026-12-20 从 `/workspace` 改为系统根） |
 | 监听 | `127.0.0.1:8080`（`/filebrowser/health` 200） |
 | 公网路径 | `/filebrowser/`（nginx 保留前缀）+ `/filebrowser` → 302 `/filebrowser/` |
 | 管理员 | `FILEBROWSER_ADMIN_USER` / `FILEBROWSER_ADMIN_PASSWORD`（`/workspace/etc/filebrowser.env`） |
@@ -35,7 +35,7 @@ description: 在 WorkBuddy 云端沙箱部署、更新、排查 FileBrowser Quan
 - `http.baseURL: /filebrowser`，FileBrowser 给静态资源、API、跳转都加前缀；nginx 必须**保留** `/filebrowser/` 前缀：
   `location /filebrowser/ { proxy_pass http://@@FILEBROWSER_HOST@@:@@FILEBROWSER_PORT@@; ... }`（`proxy_pass` 不带 URI，不能加结尾 `/` 剥离）。
 - `http.externalUrl` 只填 `https://<SANDBOX_HOST>`（v2.1.0 拼接 `externalUrl + baseURL`，带尾斜杠会产生双斜杠 bug）。
-- 不要用名为 `files` 的子路径或 source 名（历史 `files/files` 重定向问题）；`/filebrowser` + `Workspace` 安全。
+- 不要用名为 `files` 的子路径或 source 名（历史 `files/files` 重定向问题）；`/filebrowser` + `Root` 安全。
 
 ### 2. 配置 schema（v2.1.0 实测）
 
@@ -44,9 +44,12 @@ description: 在 WorkBuddy 云端沙箱部署、更新、排查 FileBrowser Quan
   server:
     sources:
       - path: "${FILEBROWSER_ROOT}"
-        name: "Workspace"
+        name: "Root"
         config:
           defaultEnabled: true
+          rules:
+            - folderPath: "/proc"   # /proc /sys /dev /run /tmp 同理
+              viewable: true        # UI/API 可浏览但不进索引
   ```
   写在 source 顶层会报 `unknown field "defaultEnabled"`，进程启动 5 秒后退出。
 - `auth.methods.password`：`enabled`、`adminUsername`、`adminPassword`。`adminPassword` **每次启动都会重新应用**（日志：`Using admin password from FILEBROWSER_ADMIN_PASSWORD environment variable`），在 UI 改密码不会持久；改密码要改 `/workspace/etc/filebrowser.env` 并重启进程。
@@ -55,10 +58,10 @@ description: 在 WorkBuddy 云端沙箱部署、更新、排查 FileBrowser Quan
 
 ### 3. 登录方式与分享网关
 
-- 现网用 `noauth: true` 免登录：不带 Cookie 直接 `GET /filebrowser/api/resources?path=/&source=Workspace` 即 200（自动以 admin 身份），分享网关只需 `__wb_rsc` sharecode Cookie。不依赖 edge-helper 钩子。
+- 现网用 `noauth: true` 免登录：不带 Cookie 直接 `GET /filebrowser/api/resources?path=/&source=Root` 即 200（自动以 admin 身份），分享网关只需 `__wb_rsc` sharecode Cookie。不依赖 edge-helper 钩子。
 - 回退（关闭 noauth 后）：登录不是 JSON POST，而是 `POST /filebrowser/api/auth/login?username=admin`，密码放请求头 `X-Password: <URL 编码后的密码>`；成功返回 200 + `Set-Cookie: filebrowser_quantum_jwt=...`（HttpOnly、SameSite=Strict，https 时 Secure）。分享网关会剥离 `Authorization`，但 Cookie 能穿过。
 - nginx 需把 `Host`/`X-Forwarded-Host` 设为 `@@SANDBOX_HOST@@`、`X-Forwarded-Proto` 设为 `@@PUBLIC_SCHEME@@`；配置里 `trustProxyHeaders: true` + `trustedProxies: ["127.0.0.1/32"]` 才信任这些头。
-- 列表/下载 API 必须带 `source=Workspace`：`/filebrowser/api/resources?path=/&source=Workspace`；下载 `/filebrowser/api/resources/download?source=Workspace&file=/path`（`/api/raw` 在 v2 已移除）。
+- 列表/下载 API 必须带 `source=Root`：`/filebrowser/api/resources?path=/&source=Root`；下载 `/filebrowser/api/resources/download?source=Root&file=/path`（`/api/raw` 在 v2 已移除）。
 
 ### 4. 更新配置与占位符
 
@@ -79,7 +82,7 @@ chmod 755 /workspace/filebrowser/filebrowser
 FILEBROWSER_APP_DIR=/workspace/filebrowser
 FILEBROWSER_PORT=8080
 FILEBROWSER_BASE_URL=/filebrowser
-FILEBROWSER_ROOT=/workspace
+FILEBROWSER_ROOT=/
 FILEBROWSER_DATA_DIR=/workspace/filebrowser/data
 FILEBROWSER_ADMIN_USER=admin
 FILEBROWSER_ADMIN_PASSWORD=<random>
@@ -115,8 +118,8 @@ curl -sS http://127.0.0.1:3000/workbench/api/services | grep -o '"name": "filebr
 
 公网（先访问分享链接换 `__wb_rsc` Cookie）：
 - `GET /filebrowser/` → 200 文件列表（（noauth 下不出现登录页）；`/filebrowser/public/static/*` 资源 200。
-- 无登录 Cookie `GET /filebrowser/api/resources?path=/&source=Workspace` → 200 列出 `backup/homepage/dsh/wb2api/...`（noauth 生效的直接判据；此前应为 401）。
-- 上传/删除冒烟：`POST /filebrowser/api/resources?path=/fb-smoke-test.txt&source=Workspace&override=true`（multipart 字段 `file`）→ 200；`DELETE /filebrowser/api/resources?path=/fb-smoke-test.txt&source=Workspace` → 200。
+- 无登录 Cookie `GET /filebrowser/api/resources?path=/&source=Root` → 200 列出根目录（`workspace/proc/etc/usr/...`；noauth 生效的直接判据；此前应为 401）。
+- 上传/删除冒烟：`POST /filebrowser/api/resources?path=/fb-smoke-test.txt&source=Root&override=true`（multipart 字段 `file`）→ 200；`DELETE /filebrowser/api/resources?path=/fb-smoke-test.txt&source=Root` → 200。
 
 ## 故障排查
 
@@ -125,5 +128,5 @@ curl -sS http://127.0.0.1:3000/workbench/api/services | grep -o '"name": "filebr
 - **仍跳登录页/API 401**：确认 `/workspace/filebrowser/config.yaml` 有 `auth.methods.noauth: true` 并已重启进程（改 config 后 `start.sh` 不会自动重启）；run.log 应出现 `Configured with no authentication`。
 - **关闭 noauth 后登录 401**：确认用 `X-Password` 头而不是 JSON body；确认 env 里的 `FILEBROWSER_ADMIN_PASSWORD` 与 `start.sh` 导出值一致（查看 run.log 是否打印 `Using admin password from ...`）。登录 200 但刷新掉登录则检查 `X-Forwarded-Proto` 为 `https`、`trustProxyHeaders: true`。
 - **工作台报 `unknown placeholder`**：重启 `workbench-api`（见上）。
-- **首次索引 `/workspace` 较重**：观察 `/workspace/filebrowser/run.log`；必要时在 source `config.rules` 里对 `node_modules` 等配置 `neverWatchPath` 或 `viewable: true`。
+- **首次索引 `/` 较重**：观察 `/workspace/filebrowser/run.log`；`/proc`/`/sys`/`/dev`/`/run`/`/tmp` 已配 `viewable: true` 不进索引；必要时对 `node_modules` 等再配 `neverWatchPath`（首轮索引一次、此后不重扫）或 `viewable: true`。
 - **WAF 拦截路径**：经分享网关访问含 `etc` 等敏感路径的 API 可能被腾讯云 WAF 返回 HTML 拦截页，属于网关限制；可改用 `/workbench/` 或控制接口访问。
