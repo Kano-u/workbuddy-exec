@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Run an Electron app inside the cloud desktop with container-friendly flags.
+set -euo pipefail
+
+APP_DIR="${DESKTOP_APP_DIR:-/workspace/desktop}"
+
+usage() {
+  cat <<'EOF'
+Usage: run-electron <app-path-or-name> [app args...]
+
+  app-path-or-name  AppImage/binary/directory (or a name under /workspace/desktop/apps)
+  AppImage files are extracted and run without FUSE (APPIMAGE_EXTRACT_AND_RUN=1).
+  Extracted .deb directories work when they contain AppRun or one executable.
+
+Examples:
+  run-electron /workspace/desktop/apps/MyApp.AppImage
+  run-electron /workspace/desktop/apps/MyApp/myapp --some-flag
+EOF
+}
+
+if [[ $# -lt 1 || "$1" == "-h" || "$1" == "--help" ]]; then
+  usage
+  exit 0
+fi
+
+target="$1"
+shift
+
+export HOME="${HOME:-$APP_DIR/home}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$APP_DIR/run}"
+export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
+export ELECTRON_DISABLE_SANDBOX=1
+export APPIMAGE_EXTRACT_AND_RUN=1
+
+if [[ ! -e "$target" && -e "$APP_DIR/apps/$target" ]]; then
+  target="$APP_DIR/apps/$target"
+fi
+
+if [[ -d "$target" ]]; then
+  if [[ -x "$target/AppRun" ]]; then
+    target="$target/AppRun"
+  else
+    mapfile -t candidates < <(
+      find "$target" -maxdepth 3 -type f -perm -u+x \
+        ! -name '*.so' ! -name '*.so.*' ! -name '*.py' ! -name '*.sh' \
+        2>/dev/null | head -n 20
+    )
+    if ((${#candidates[@]} == 1)); then
+      target="${candidates[0]}"
+    else
+      echo "run-electron: cannot infer executable in directory: $target" >&2
+      echo "Pass the binary path or ensure AppRun exists at the directory root." >&2
+      exit 2
+    fi
+  fi
+fi
+
+if [[ ! -f "$target" ]]; then
+  echo "run-electron: not found: $target" >&2
+  exit 2
+fi
+
+if [[ ! -x "$target" ]]; then
+  chmod +x "$target" 2>/dev/null || true
+fi
+if [[ ! -x "$target" ]]; then
+  echo "run-electron: not executable: $target" >&2
+  exit 2
+fi
+
+exec "$target" \
+  --no-sandbox \
+  --disable-gpu \
+  --disable-dev-shm-usage \
+  "$@"

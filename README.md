@@ -14,6 +14,7 @@
   ├─ /homepage/    → Homepage :3005    （services/routes.d/homepage.conf，basePath=/homepage）
   ├─ /filebrowser/ → FileBrowser :8080 （services/routes.d/filebrowser.conf，baseURL=/filebrowser）
   ├─ /glances/     → Glances :61208    （services/routes.d/glances.conf，剥离 /glances 前缀）
+  ├─ /desktop/     → Selkies 云桌面 :6080（services/routes.d/desktop.conf，剥离 /desktop 前缀，WebSocket）
   ├─ /panel/ /v1/  → wb2api :7863     （services/routes.d/wb2api.conf）
   └─ /_internal/*  → edge-helper 钩子 （services/hooks.json）
 ```
@@ -37,11 +38,17 @@
 | `services/filebrowser/start.sh` | 拉起 FileBrowser Quantum（`127.0.0.1:8080`），首次启动从 `config.yaml` 复制模板 |
 | `services/filebrowser/config.yaml` | FileBrowser Quantum 配置模板（`noauth` 免登录、admin 与根目录由 `/workspace/etc/filebrowser.env` 展开） |
 | `services/routes.d/glances.conf` | `/glances` → `/glances/`、`/glances/*` 剥离前缀反代到 Glances（WebUI/API 使用相对 URL） |
-| `services/glances/start.sh` | 拉起 Glances 5（`127.0.0.1:61208`，venv `/workspace/glances/venv`），首次启动从 `glances.conf` 复制模板 |
+| `services/glances/start.sh` | 拉起 Glances 5 中文版（`127.0.0.1:61208`，venv `/workspace/glances/venv`，源码来自 `Kano-u/glances` 分支 `feature/zh-cn-localization`），首次启动从 `glances.conf` 复制模板 |
 | `services/glances/glances.conf` | Glances Web 配置模板（`127.0.0.1:61208`、`webui_allowed_hosts`） |
+| `services/routes.d/desktop.conf` | `/desktop` → `/desktop/`、`/desktop/*` 剥离前缀反代到云桌面（Selkies WebSocket 流式传输） |
+| `services/desktop/install.sh` | 安装/刷新云桌面依赖：XFCE、中文字体、Fcitx5 拼音输入法、Electron 运行库、elementary 图标主题、浏览器，建 venv 安装 Selkies，生成桌面启动器与面板 dock 配置 |
+| `services/desktop/xfce4-panel.xml` | XFCE 面板布局模板（首次 seed 到桌面 HOME；底部 dock 使用云内浏览器/终端/文件/应用查找器） |
+| `services/desktop/start.sh` | 拉起云桌面（`127.0.0.1:6080`，`selkies session --enable-basic-auth=false --session xfce`），幂等看护 |
+| `services/desktop/bin/run-browser`、`run-electron` | 云桌面内浏览器与 Electron 应用的启动包装器（`--no-sandbox --disable-gpu` 等容器标志） |
+| `services/desktop/README.md` | 云桌面使用说明（访问入口、Electron 应用安装、限制） |
 | `scripts/boot.sh` | 拉起 wb2api/dsh 上游，再启动 wb-connect 栈；`watch` 用于保活 |
 | `scripts/bootstrap.sh` | 安装 nginx、写 `/workspace/etc/wb.env`、构建 wb-connect 二进制并启动 |
-| `stack.env.example` | 配置模板（通用 + dsh/wb2api/Beszel/Homepage/FileBrowser/Glances） |
+| `stack.env.example` | 配置模板（通用 + dsh/wb2api/Beszel/Homepage/FileBrowser/Glances/Desktop） |
 
 ## 部署
 
@@ -56,7 +63,7 @@ SANDBOX_HOST=<sandbox>.app.workbuddy.host PUBLIC_SCHEME=https bash scripts/boots
 
 `bootstrap.sh` 会：
 1. 安装 nginx（`SKIP_INSTALL=1` 可跳过）；
-2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`SERVICES_FILE`/`WB_STATE_DIR`/`WB_WORKBENCH_BIND`/`WB_WORKBENCH_PORT`/`BESZEL_*`/`HOMEPAGE_*`/`FILEBROWSER_*`/`GLANCES_*`；
+2. 写入 `/workspace/etc/wb.env`（权限 600），已有配置则补齐 `WB_CONNECT_DIR`/`ROUTES_DIR`/`EDGE_HOOKS_FILE`/`SERVICES_FILE`/`WB_STATE_DIR`/`WB_WORKBENCH_BIND`/`WB_WORKBENCH_PORT`/`BESZEL_*`/`HOMEPAGE_*`/`FILEBROWSER_*`/`GLANCES_*`/`DESKTOP_*`；
 3. 缺少 wb-connect Go 二进制时调用 `/workspace/wb-connect/scripts/build-go.sh`；
 4. 调用 `scripts/boot.sh` 拉起 wb2api/dsh 上游并启动 wb-connect 栈。
 
@@ -114,10 +121,12 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env logs wbexec
 | `FILEBROWSER_APP_DIR` / `FILEBROWSER_ENV_FILE` | FileBrowser 目录与环境文件，默认 `/workspace/filebrowser`、`/workspace/etc/filebrowser.env`（`FILEBROWSER_BASE_URL=/filebrowser`、`FILEBROWSER_ROOT=/workspace`、`FILEBROWSER_ADMIN_USER`/`FILEBROWSER_ADMIN_PASSWORD`） |
 | `GLANCES_HOST:GLANCES_PORT` | Glances 上游，默认 `127.0.0.1:61208` |
 | `GLANCES_APP_DIR` / `GLANCES_ENV_FILE` | Glances 目录与环境文件，默认 `/workspace/glances`、`/workspace/etc/glances.env`（venv `/workspace/glances/venv`，`GLANCES_CONFIG=/workspace/glances/glances.conf`） |
+| `DESKTOP_HOST:DESKTOP_PORT` | 云桌面上游（Selkies 2.x），默认 `127.0.0.1:6080` |
+| `DESKTOP_APP_DIR` / `DESKTOP_ENV_FILE` | 云桌面目录与环境文件，默认 `/workspace/desktop`、`/workspace/etc/desktop.env`（venv `/workspace/desktop/venv`；`desktop.env` 可设 `DESKTOP_LANG=zh_CN.UTF-8`、`DESKTOP_LANGUAGE=zh_CN:zh` 中文界面等；`start.sh` 默认导出 Fcitx5 拼音所需的 GTK/Qt/XIM 输入法环境） |
 
 路由片段支持占位符：`@@SANDBOX_HOST@@`、`@@PUBLIC_SCHEME@@`、`@@DSH_HOST@@`、`@@DSH_PORT@@`、`@@WB2API_HOST@@`、`@@WB2API_PORT@@` 等，配置里的任意 `KEY` 都可写成 `@@KEY@@`。
 
-`services/services.json` 使用 wb-connect schema 2，六个现有服务（dsh、wb2api、Beszel、Homepage、FileBrowser、Glances）均以 `route.mode=manual` 登记，路由仍由
+`services/services.json` 使用 wb-connect schema 2，七个现有服务（dsh、wb2api、Beszel、Homepage、FileBrowser、Glances、Desktop）均以 `route.mode=manual` 登记，路由仍由
 `services/routes.d/*.conf` 提供；清单只用于 `/workbench/` 的服务入口展示，不生成 nginx 配置。
 异步任务、文件传输、显式目录导出（`WB_SNAPSHOT_TIMEOUT`）、项目目录同步（`WB_SYNC_TIMEOUT`、`WB_SYNC_RCLONE_CONFIG`）、工作台、日志轮转与诊断的可选配置项见 `stack.env.example`（默认值在 wb-connect）。
 

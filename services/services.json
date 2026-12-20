@@ -78,6 +78,18 @@
       "route": {
         "mode": "manual"
       }
+    },
+    {
+      "name": "desktop",
+      "title": "Desktop",
+      "public_paths": [
+        "/desktop/"
+      ],
+      "upstream": "127.0.0.1:6080",
+      "websocket": true,
+      "route": {
+        "mode": "manual"
+      }
     }
   ]
 }

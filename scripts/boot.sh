@@ -82,6 +82,10 @@ ensure_upstreams() {
   if [[ -f "$glances_start" ]]; then
     bash "$glances_start" || true
   fi
+  local desktop_start="$ROOT_DIR/services/desktop/start.sh"
+  if [[ -f "$desktop_start" ]]; then
+    bash "$desktop_start" || true
+  fi
 }
 
 ensure_stack() {

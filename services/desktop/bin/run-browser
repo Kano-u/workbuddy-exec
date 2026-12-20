@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Launch the in-desktop Chromium browser with container-friendly flags.
+set -euo pipefail
+
+APP_DIR="${DESKTOP_APP_DIR:-/workspace/desktop}"
+BROWSER_BIN="${DESKTOP_BROWSER_BIN:-}"
+
+if [[ -z "$BROWSER_BIN" ]]; then
+  for candidate in google-chrome-stable google-chrome chromium chromium-browser; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      BROWSER_BIN="$(command -v "$candidate")"
+      break
+    fi
+  done
+fi
+
+if [[ -z "$BROWSER_BIN" ]]; then
+  echo "run-browser: no Chromium-based browser found" >&2
+  exit 1
+fi
+
+export HOME="${HOME:-$APP_DIR/home}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$APP_DIR/run}"
+export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
+
+exec "$BROWSER_BIN" \
+  --no-sandbox \
+  --disable-gpu \
+  --disable-dev-shm-usage \
+  --no-first-run \
+  --no-default-browser-check \
+  --user-data-dir="$HOME/.config/cloud-browser" \
+  "$@"

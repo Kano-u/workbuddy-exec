@@ -29,6 +29,10 @@
         href: /glances/
         description: 实时系统监控（CPU/内存/进程/网络）
         icon: mdi-chart-line
+    - 云桌面:
+        href: /desktop/
+        description: Selkies + XFCE 远程桌面（可运行 Electron/浏览器）
+        icon: mdi-monitor-multiple
     - 工作台:
         href: /workbench/
         description: 控制面、文件传输与诊断
