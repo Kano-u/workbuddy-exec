@@ -176,7 +176,11 @@ else
     "OPENLIST_HOST=127.0.0.1" \
     "OPENLIST_PORT=5244" \
     "OPENLIST_APP_DIR=/workspace/openlist" \
-    "OPENLIST_ENV_FILE=/workspace/etc/openlist.env" \n    "WEMP_HOST=127.0.0.1" \n    "WEMP_PORT=8001" \n    "WEMP_APP_DIR=/workspace/we-mp-rss" \n    "WEMP_ENV_FILE=/workspace/etc/wemp.env"; do
+    "OPENLIST_ENV_FILE=/workspace/etc/openlist.env" \
+    "WEMP_HOST=127.0.0.1" \
+    "WEMP_PORT=8001" \
+    "WEMP_APP_DIR=/workspace/we-mp-rss" \
+    "WEMP_ENV_FILE=/workspace/etc/wemp.env"; do
     key="${line%%=*}"
     if ! grep -q "^$key=" "$CONFIG"; then
       echo "$line" >>"$CONFIG"
