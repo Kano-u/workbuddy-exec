@@ -145,7 +145,7 @@ OPENLIST_ADMIN_TOKEN=<openlist admin token>   # 仅云端 wb.env，不入库
 ```
 
 `wb-connect/bin/wbstack` 会用配置里所有 `KEY` 渲染 `ROUTES_DIR/*.conf` 中的 `@@KEY@@` 占位符，再启动 nginx。
-异步任务（`WB_MAX_JOBS`/`WB_JOB_TIMEOUT` 等）、上传上限、显式目录导出（`WB_SNAPSHOT_TIMEOUT`）、项目目录同步（`WB_SYNC_TIMEOUT`、`WB_SYNC_RCLONE_CONFIG`）、日志轮转与诊断阈值等可选键见 `stack.env.example`。
+异步任务（`WB_MAX_JOBS`/`WB_JOB_TIMEOUT` 等）、操作监控（`WB_AUDIT_FILE`/`WB_AUDIT_RETENTION`）、上传上限、显式目录导出（`WB_SNAPSHOT_TIMEOUT`）、项目目录同步（`WB_SYNC_TIMEOUT`、`WB_SYNC_RCLONE_CONFIG`）、日志轮转与诊断阈值等可选键见 `stack.env.example`。
 `services/services.json`（schema 2）中的八个服务全部使用 `route.mode=manual`：dsh/wb2api 需要手写路由里的
 自动登录、Authorization 注入与跳转，Beszel 使用 `/beszel/` 子路径与 `AUTO_LOGIN`，Homepage 使用 `/homepage/` 子路径并保留前缀（Next.js `basePath`），FileBrowser 使用 `/filebrowser/` 子路径并保留前缀（`http.baseURL` + `noauth` 免登录），Glances 使用 `/glances/` 子路径并剥离前缀（Glances 5 WebUI 用相对 URL，`glances.conf` 不设 `url_prefix`），Desktop 使用 `/desktop/` 子路径并剥离前缀（Selkies 2.x 客户端从页面 URL 推导前缀，WebSocket `/api/websockets` 相对当前前缀，`--enable-basic-auth=false` 免登录），OpenList 使用 `/openlist/` 子路径并保留前缀（`site_url=/openlist`，分享网关会覆盖客户端 `Authorization`，nginx 无条件注入 admin token 免登录）。`manual` 条目
 只写入 `services-index.json` 供 `/workbench/` 展示，不生成 `rendered-services.d/*.conf`；现有路由与行为不变。

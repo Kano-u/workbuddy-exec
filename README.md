@@ -134,7 +134,7 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env logs wbexec
 
 `services/services.json` 使用 wb-connect schema 2，八个现有服务（dsh、wb2api、Beszel、Homepage、FileBrowser、Glances、Desktop、OpenList）均以 `route.mode=manual` 登记，路由仍由
 `services/routes.d/*.conf` 提供；清单只用于 `/workbench/` 的服务入口展示，不生成 nginx 配置。
-异步任务、文件传输、显式目录导出（`WB_SNAPSHOT_TIMEOUT`）、项目目录同步（`WB_SYNC_TIMEOUT`、`WB_SYNC_RCLONE_CONFIG`）、工作台、日志轮转与诊断的可选配置项见 `stack.env.example`（默认值在 wb-connect）。
+异步任务、操作监控（`WB_AUDIT_FILE`/`WB_AUDIT_RETENTION`）、文件传输、显式目录导出（`WB_SNAPSHOT_TIMEOUT`）、项目目录同步（`WB_SYNC_TIMEOUT`、`WB_SYNC_RCLONE_CONFIG`）、工作台、日志轮转与诊断的可选配置项见 `stack.env.example`（默认值在 wb-connect）。
 
 ## 验证
 
@@ -163,9 +163,9 @@ python D:/2/wb-connect/client/wbexec.py --url "$LINK" --sync /workspace/project 
 - `--export`：显式导出目录/文件（`tar.gz`/`tar`/`tar.zst`，内嵌 `.wb-export/manifest.json` 与 `SHA256SUMS`，并下载 `.manifest.json`/`.sha256` sidecar）。
 - `--sync`：`--sync-to` 推送或 `--sync-from` 拉取单个项目目录，底层调用系统 `rsync` 或 `rclone`；支持 `--sync-delete`、`--sync-dry-run`、`--sync-exclude`、`--sync-config`、`--sync-ssh-key`/`--sync-ssh-port`，大目录可加 `--timeout 600`。
 
-文档基线：本仓库文档与配置已对齐 wb-connect 提交 `e23ed05`（阶段 D1/D2 目录导出与项目同步）；下次更新前先对比 `git -C D:/2/wb-connect log e23ed05..HEAD`。
+文档基线：本仓库文档与配置已对齐 wb-connect 提交 `2ccd1fe`（操作监控 `/__activity` 与工作台「操作监控」面板）；下次更新前先对比 `git -C D:/2/wb-connect log 2ccd1fe..HEAD`。
 
-浏览器访问 `https://<sandbox>.app.workbuddy.host/workbench/` 可使用工作台（服务状态、异步任务与 SSE 日志、上传下载、诊断）。长任务可直接调用 `/__jobs`，API 见 `D:/2/wb-connect/connect/README.md`。
+浏览器访问 `https://<sandbox>.app.workbuddy.host/workbench/` 可使用工作台（服务状态、操作监控、异步任务与 SSE 日志、上传下载、诊断）。长任务可直接调用 `/__jobs`，API 见 `D:/2/wb-connect/connect/README.md`。
 
 ## 安全说明
 
