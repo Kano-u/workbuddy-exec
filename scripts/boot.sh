@@ -8,6 +8,7 @@
 #   easytier /workspace/easytier/start.sh   -> virtual net 10.26.26.4
 #   wb2api  /workspace/wb2api/wb2api        -> 127.0.0.1:7863
 #   dsh     /workspace/dsh/start-web.sh     -> 127.0.0.1:3080
+#   backup  /workspace/wb-backup/start.sh   -> daily 03:30 restic backup
 # Reverse proxy + control plane live in wb-connect (WB_CONNECT_DIR).
 set -euo pipefail
 
@@ -89,6 +90,9 @@ ensure_upstreams() {
   local openlist_start="$ROOT_DIR/services/openlist/start.sh"
   if [[ -f "$openlist_start" ]]; then
     bash "$openlist_start" || true
+  fi
+  if [[ -f /workspace/wb-backup/start.sh ]]; then
+    bash /workspace/wb-backup/start.sh || true
   fi
 }
 
