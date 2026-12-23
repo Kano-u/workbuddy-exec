@@ -1,0 +1,322 @@
+/* WorkBuddy 云端 Homepage 自定义样式（随主题配色与深浅模式自适应） */
+
+/* ---------- 背景光晕：跟随当前主题色 ---------- */
+html body {
+  background-color: rgb(var(--bg-color)) !important;
+  padding-bottom: 4.25rem !important;
+  overflow-x: hidden;
+}
+
+html body::before,
+html body::after {
+  content: "";
+  position: fixed;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 9999px;
+  filter: blur(90px);
+  transition: opacity 0.4s ease;
+}
+
+html body::before {
+  width: 46vw;
+  height: 46vw;
+  top: -16vw;
+  left: -10vw;
+  background: radial-gradient(
+    circle at 35% 35%,
+    rgb(var(--color-400) / 0.85),
+    rgb(var(--color-500) / 0.25) 45%,
+    transparent 70%
+  );
+  animation: wb-aurora-a 24s ease-in-out infinite alternate;
+}
+
+html body::after {
+  width: 42vw;
+  height: 42vw;
+  right: -12vw;
+  bottom: -16vw;
+  background: radial-gradient(
+    circle at 60% 40%,
+    rgb(var(--color-500) / 0.8),
+    rgb(var(--color-600) / 0.2) 48%,
+    transparent 72%
+  );
+  animation: wb-aurora-b 28s ease-in-out infinite alternate;
+}
+
+html.light body::before { opacity: 0.3; }
+html.light body::after { opacity: 0.22; }
+html.dark body::before { opacity: 0.42; }
+html.dark body::after { opacity: 0.34; }
+
+@keyframes wb-aurora-a {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(6vw, 4vw, 0) scale(1.12); }
+}
+@keyframes wb-aurora-b {
+  from { transform: translate3d(0, 0, 0) scale(1.05); }
+  to { transform: translate3d(-5vw, -3vw, 0) scale(0.95); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html body::before,
+  html body::after { animation: none; }
+}
+
+/* ---------- 毛玻璃卡片 ---------- */
+html .service-card,
+html .bookmark > a,
+html .widget-container {
+  background: linear-gradient(145deg, rgb(255 255 255 / 0.78), rgb(255 255 255 / 0.48)) !important;
+  border: 1px solid rgb(var(--color-500) / 0.16) !important;
+  box-shadow: 0 10px 28px -14px rgb(var(--color-900) / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.7) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+}
+
+html.dark .service-card,
+html.dark .bookmark > a,
+html.dark .widget-container {
+  background: linear-gradient(145deg, rgb(255 255 255 / 0.085), rgb(255 255 255 / 0.028)) !important;
+  border-color: rgb(255 255 255 / 0.1) !important;
+  box-shadow: 0 14px 32px -18px rgb(0 0 0 / 0.75), inset 0 1px 0 rgb(255 255 255 / 0.06) !important;
+}
+
+html .service-card {
+  border-radius: 0.85rem !important;
+}
+
+html .bookmark > a {
+  border-radius: 0.8rem !important;
+}
+
+html .service-card,
+html .bookmark > a {
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease, border-color 0.22s ease,
+    background 0.22s ease !important;
+}
+
+html .service:hover .service-card,
+html .bookmark > a:hover {
+  transform: translateY(-3px);
+  border-color: rgb(var(--color-500) / 0.45) !important;
+  box-shadow: 0 18px 38px -16px rgb(var(--color-900) / 0.35), 0 0 0 1px rgb(var(--color-500) / 0.12) !important;
+}
+
+html.dark .service:hover .service-card,
+html.dark .bookmark > a:hover {
+  border-color: rgb(var(--color-500) / 0.55) !important;
+  box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.9), 0 0 26px -8px rgb(var(--color-500) / 0.45) !important;
+}
+
+html .service-icon {
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html .service:hover .service-icon {
+  transform: scale(1.09);
+}
+
+html .service-group-name,
+html .bookmark-group-name {
+  letter-spacing: 0.04em;
+  font-weight: 600 !important;
+}
+
+html .service-description {
+  line-height: 1.45;
+  opacity: 0.82;
+}
+
+html .bookmark-text {
+  min-width: 0;
+}
+html .bookmark-name {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* ---------- 顶部信息组件 ---------- */
+html #information-widgets {
+  align-items: stretch;
+}
+
+html .widget-container {
+  border-radius: 0.85rem !important;
+  padding: 0.4rem 0.7rem !important;
+}
+
+html .information-widget-greeting span {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+html .information-widget-resource {
+  margin-right: 0.4rem !important;
+  padding: 0.25rem 0 !important;
+}
+html .information-widget-resource .min-w-\[85px\] {
+  min-width: 70px !important;
+}
+
+html .resource-usage {
+  height: 4px !important;
+  border-radius: 9999px !important;
+  overflow: hidden;
+  background: rgb(var(--color-500) / 0.16) !important;
+}
+html .resource-usage > div {
+  border-radius: 9999px !important;
+  background: linear-gradient(90deg, rgb(var(--color-400)), rgb(var(--color-600))) !important;
+}
+
+/* 搜索框 */
+html .information-widget-search {
+  min-width: 0 !important;
+  flex: 1 1 180px;
+}
+html .information-widget-search .min-w-fit {
+  min-width: 0 !important;
+}
+html .information-widget-search .my-4 {
+  margin-top: 0.4rem !important;
+  margin-bottom: 0.4rem !important;
+}
+html .information-widget-search input {
+  height: 2.25rem !important;
+  border-radius: 0.65rem !important;
+  padding-right: 3rem !important;
+  background: rgb(255 255 255 / 0.6) !important;
+  border-color: rgb(var(--color-500) / 0.22) !important;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.04) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+html.dark .information-widget-search input {
+  background: rgb(255 255 255 / 0.065) !important;
+  border-color: rgb(255 255 255 / 0.14) !important;
+}
+html .information-widget-search input:focus {
+  outline: none !important;
+  border-color: rgb(var(--color-500) / 0.8) !important;
+  box-shadow: 0 0 0 3px rgb(var(--color-500) / 0.22) !important;
+}
+html .information-widget-search button[aria-haspopup="listbox"] {
+  top: 0.15rem !important;
+  bottom: 0.15rem !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0 0.65rem 0.65rem 0 !important;
+  background: rgb(var(--color-500) / 0.16) !important;
+  color: rgb(var(--color-700)) !important;
+  transition: background 0.2s ease;
+}
+html.dark .information-widget-search button[aria-haspopup="listbox"] {
+  background: rgb(255 255 255 / 0.09) !important;
+  color: rgb(var(--color-100)) !important;
+}
+html .information-widget-search button[aria-haspopup="listbox"] svg {
+  color: currentColor !important;
+}
+html .information-widget-search button[aria-haspopup="listbox"]:hover {
+  background: rgb(var(--color-500) / 0.28) !important;
+}
+
+/* ---------- 右下角悬浮工具栏 ---------- */
+html #footer {
+  position: fixed !important;
+  right: 14px;
+  bottom: 14px;
+  left: auto;
+  z-index: 50;
+  margin: 0 !important;
+  padding: 0 !important;
+  width: auto;
+  pointer-events: none;
+}
+
+html #version {
+  display: none !important;
+}
+
+html #style {
+  pointer-events: auto;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  width: auto !important;
+  padding: 4px 9px !important;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.72) !important;
+  border: 1px solid rgb(var(--color-500) / 0.18);
+  box-shadow: 0 10px 30px -12px rgb(var(--color-900) / 0.35);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+}
+
+html.dark #style {
+  background: rgb(18 19 24 / 0.72) !important;
+  border-color: rgb(255 255 255 / 0.12);
+  box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.8);
+}
+
+html #style > div {
+  margin: 0 !important;
+  padding: 4px;
+  width: auto !important;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease;
+}
+html #style > div:hover {
+  background: rgb(var(--color-500) / 0.16) !important;
+}
+html #style svg {
+  margin: 0 !important;
+}
+
+/* 配色面板：向上弹出、右对齐，避免溢出 */
+html #color .absolute {
+  top: auto !important;
+  left: auto !important;
+  right: 0 !important;
+  bottom: 2.5rem !important;
+  width: 19rem;
+  max-width: 86vw;
+  z-index: 60 !important;
+}
+html #color .absolute > div {
+  width: 100% !important;
+  border-radius: 0.85rem !important;
+  background: rgb(255 255 255 / 0.88) !important;
+  border: 1px solid rgb(var(--color-500) / 0.16);
+  box-shadow: 0 16px 40px -16px rgb(var(--color-900) / 0.4) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+html.dark #color .absolute > div {
+  background: rgb(24 25 31 / 0.92) !important;
+  border-color: rgb(255 255 255 / 0.12);
+  box-shadow: 0 18px 44px -16px rgb(0 0 0 / 0.85) !important;
+}
+html #color .absolute .grid {
+  gap: 0.35rem !important;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+}
+html #color .absolute button {
+  transition: transform 0.15s ease;
+}
+html #color .absolute button:hover {
+  transform: scale(1.15);
+}
+
+@media (max-width: 640px) {
+  html .information-widget-search {
+    min-width: 160px;
+    width: 100%;
+  }
+}

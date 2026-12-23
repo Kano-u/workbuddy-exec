@@ -2,8 +2,30 @@
 # WorkBuddy 云端沙箱面板配置（由 services/homepage/start.sh 首次启动时复制到 /workspace/homepage/config）
 title: WorkBuddy 云端
 description: WorkBuddy 云端沙箱服务面板
-theme: dark
-color: slate
+
+# 中文界面（Homepage 内置 zh-Hans 语言包）
+language: zh-Hans
+
+# 不固定 theme / color：页面右下角会显示「浅色/深色」与「主题配色」切换器（22 种配色），选择保存在浏览器 localStorage
+headerStyle: boxedWidgets
+cardBlur: md
+useEqualHeights: true
+font: plexData
+
+# 数字与时间等宽字体（IBM Plex Mono 仅用于数值/时钟），其余保持 Manrope
+hideVersion: true
+disableUpdateCheck: true
+disableIndexing: true
+
+# 分组布局：服务 3 列铺满，书签 4 列一排
 layout:
-  columns: 4
-  rows: 2
+  沙箱服务:
+    style: row
+    columns: 3
+  常用工具:
+    style: row
+    columns: 4
+
+# 关闭快捷启动（页面搜索入口全部移除）
+quicklaunch:
+  disabled: true

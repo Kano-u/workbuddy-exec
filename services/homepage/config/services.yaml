@@ -3,11 +3,11 @@
     - DSH:
         href: /dsh/
         description: DeepSeek harness Web UI
-        icon: mdi-console
+        icon: /icons/dsh.png
     - wb2api:
         href: /panel/
         description: WorkBuddy2API 面板
-        icon: mdi-api
+        icon: /icons/wb2api.svg
         widget:
           type: customapi
           url: http://127.0.0.1:3000/panel/api/overview
@@ -21,27 +21,38 @@
             format: number
             suffix: 积分
             target: /panel/
-    - Beszel:
-        href: /beszel/
-        description: 主机监控
-        icon: mdi-monitor-dashboard
-    - Glances:
-        href: /glances/
-        description: 实时系统监控（CPU/内存/进程/网络）
-        icon: mdi-chart-line
-    - 云桌面:
-        href: /desktop/
-        description: Selkies + XFCE 远程桌面（可运行 Electron/浏览器）
-        icon: mdi-monitor-multiple
-    - OpenList:
-        href: /openlist/
-        description: 网盘聚合与文件列表（挂载移动云盘等存储）
-        icon: mdi-cloud-outline
-    - WeRSS:
-        href: /rss/
-        description: 微信公众号订阅助手（RSS 订阅源与文章管理）
-        icon: mdi-rss
     - 工作台:
         href: /workbench/
         description: 控制面、文件传输与诊断
-        icon: mdi-tools
+        icon: /icons/workbench.svg
+    - 云桌面:
+        href: /desktop/
+        description: Selkies + XFCE 远程桌面（可运行 Electron/浏览器）
+        icon: /icons/desktop.png
+    - FileBrowser:
+        href: /filebrowser/
+        description: 文件管理（浏览/上传/下载沙箱文件）
+        icon: /icons/filebrowser.svg
+    - OpenList:
+        href: /openlist/
+        description: 网盘聚合与文件列表（挂载移动云盘等存储）
+        icon: /icons/openlist.svg
+    - Glances:
+        href: /glances/
+        description: 实时系统监控（CPU/内存/进程/网络）
+        icon: /icons/glances.png
+        widget:
+          type: glances
+          url: http://127.0.0.1:61208
+          version: 5
+          metric: cpu
+          refreshInterval: 3000
+          pointsLimit: 20
+    - Beszel:
+        href: /beszel/
+        description: 主机监控
+        icon: /icons/beszel.svg
+    - WeRSS:
+        href: /rss/
+        description: 微信公众号订阅助手（RSS 订阅源与文章管理）
+        icon: /icons/weress.svg

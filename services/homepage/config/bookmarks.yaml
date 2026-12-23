@@ -1,5 +1,18 @@
 ---
-- 项目:
+- 常用工具:
+    - GitHub:
+        - icon: /icons/github.svg
+          href: https://github.com/Kano-u
+          description: Kano-u 的 GitHub
+    - wbexec:
+        - icon: /icons/github.svg
+          href: https://github.com/Kano-u/workbuddy-exec
+          description: 沙箱服务配置
+    - wb-connect:
+        - icon: /icons/github.svg
+          href: https://github.com/Kano-u/wb-connect
+          description: 通用反代与控制面
     - Homepage:
-        - abbr: HP
-          href: https://github.com/gethomepage/homepage
+        - icon: /icons/homepage.png
+          href: https://gethomepage.dev/
+          description: 官方文档

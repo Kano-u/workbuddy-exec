@@ -41,6 +41,10 @@ if [[ -d "$SCRIPT_DIR/config" ]]; then
     fi
   done
 fi
+if [[ -d "$SCRIPT_DIR/icons" ]]; then
+  mkdir -p "$APP_DIR/app/public/icons"
+  cp -f "$SCRIPT_DIR/icons/"* "$APP_DIR/app/public/icons/" 2>/dev/null || true
+fi
 
 port_open() {
   python3 - "$PORT" <<'PY'

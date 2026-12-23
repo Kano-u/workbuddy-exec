@@ -1,9 +1,12 @@
 ---
+# 顶部信息组件（主机指标走本机 systeminformation API，避免经分享网关时 URL 参数被 WAF 拦截）
+- greeting:
+    text: 欢迎回来 👋
+    text_size: lg
+
 - resources:
+    label: 云端主机
     cpu: true
     memory: true
     disk: /
-
-- search:
-    provider: duckduckgo
-    target: _blank
+    refresh: 2000
