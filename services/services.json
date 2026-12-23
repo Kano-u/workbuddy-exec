@@ -114,6 +114,18 @@
       "route": {
         "mode": "manual"
       }
+    },
+    {
+      "name": "pi-web",
+      "title": "Pi Web",
+      "public_paths": [
+        "/pi/"
+      ],
+      "upstream": "127.0.0.1:30141",
+      "websocket": false,
+      "route": {
+        "mode": "manual"
+      }
     }
   ]
 }

@@ -156,6 +156,12 @@ WEMP_PORT=8001
 WEMP_APP_DIR=/workspace/we-mp-rss
 WEMP_ENV_FILE=/workspace/etc/wemp.env
 
+# Pi Web：/pi/* -> PI_WEB_HOST:PI_WEB_PORT（Next.js basePath=/pi，保留前缀）
+PI_WEB_HOST=127.0.0.1
+PI_WEB_PORT=30141
+PI_WEB_APP_DIR=/workspace/pi-web/app
+PI_WEB_ENV_FILE=/workspace/etc/pi-web.env
+
 WB_STATE_DIR=$WB_CONNECT_DIR/.state
 PYTHON_BIN=$PYTHON_BIN
 NGINX_BIN=nginx
@@ -209,7 +215,11 @@ else
     "WEMP_HOST=127.0.0.1" \
     "WEMP_PORT=8001" \
     "WEMP_APP_DIR=/workspace/we-mp-rss" \
-    "WEMP_ENV_FILE=/workspace/etc/wemp.env"; do
+    "WEMP_ENV_FILE=/workspace/etc/wemp.env" \
+    "PI_WEB_HOST=127.0.0.1" \
+    "PI_WEB_PORT=30141" \
+    "PI_WEB_APP_DIR=/workspace/pi-web/app" \
+    "PI_WEB_ENV_FILE=/workspace/etc/pi-web.env"; do
     key="${line%%=*}"
     if ! grep -q "^$key=" "$CONFIG"; then
       echo "$line" >>"$CONFIG"

@@ -11,6 +11,7 @@
 #   rustdesk services/rustdesk/start.sh     -> direct-IP :22118 + WS bridge 127.0.0.1:21120
 #   rustdesk-server services/rustdesk-server/start.sh -> self-hosted hbbs/hbbr (21116/21117) over EasyTier
 #   apollo-relay services/apollo-relay/start.sh -> wstunnel server for Apollo/Moonlight over the share gateway
+#   pi-web  services/pi-web/start.sh        -> pi coding agent Web UI 127.0.0.1:30141 (public /pi/)
 #   backup  /workspace/wb-backup/start.sh   -> daily 03:30 restic backup
 # Reverse proxy + control plane live in wb-connect (WB_CONNECT_DIR).
 set -euo pipefail
@@ -109,6 +110,10 @@ ensure_upstreams() {
   local weress_start="$ROOT_DIR/services/we-mp-rss/start.sh"
   if [[ -f "$weress_start" ]]; then
     bash "$weress_start" || true
+  fi
+  local pi_web_start="$ROOT_DIR/services/pi-web/start.sh"
+  if [[ -f "$pi_web_start" ]]; then
+    bash "$pi_web_start" || true
   fi
   if [[ -f /workspace/wb-backup/start.sh ]]; then
     bash /workspace/wb-backup/start.sh || true
