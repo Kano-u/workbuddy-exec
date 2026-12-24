@@ -78,7 +78,7 @@ kill "$(cat "$WB_STATE_DIR/workbench.pid")" 2>/dev/null || true
 python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env start
 
 # 7) Homepage 卡片（仓库模板只在缺失时 seed，线上文件需手动合并）
-# /workspace/homepage/config/services.yaml 在「沙箱服务」下加：
+# /workspace/homepage/config/services.yaml 在「远程桌面」下加：
 #   - 云桌面:
 #       href: /desktop/
 #       description: Selkies + XFCE 远程桌面（可运行 Electron/浏览器）

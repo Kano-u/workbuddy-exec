@@ -12,7 +12,7 @@ description: 在 WorkBuddy 云端沙箱部署、更新、迁移数据和排查 O
 - 本仓库 `services/openlist/start.sh`：看护二进制；启动前幂等规整 `data/config.json`（回环监听、端口、`site_url`、`force=true`、反斜杠路径转 POSIX）
 - 本仓库 `services/routes.d/openlist.conf`：`/openlist` → 302 `/openlist/`；`/openlist/*` 保留前缀反代到 `OPENLIST_HOST:OPENLIST_PORT`，无条件注入 `OPENLIST_ADMIN_TOKEN`
 - 本仓库 `scripts/boot.sh`、`scripts/bootstrap.sh`、`stack.env.example`、`services/services.json`：看护、配置键（`OPENLIST_*`）、manual 服务目录
-- 本仓库 `services/homepage/config/services.yaml`：Homepage「沙箱服务」下的 OpenList 卡片
+- 本仓库 `services/homepage/config/services.yaml`：Homepage「文件与网盘」下的 OpenList 卡片
 - 环境文件 `/workspace/etc/openlist.env`（600）：`OPENLIST_APP_DIR=/workspace/openlist`、`OPENLIST_PORT=5244`、`OPENLIST_BIND=127.0.0.1`、`OPENLIST_DATA_DIR=/workspace/openlist/data`、`OPENLIST_BASE_PATH=/openlist`
 - `OPENLIST_ADMIN_TOKEN`：只在云端 `/workspace/etc/wb.env`（600），不入库
 - 本地私有记录：`.state/openlist/openlist-cloud.md`（含验证截图）

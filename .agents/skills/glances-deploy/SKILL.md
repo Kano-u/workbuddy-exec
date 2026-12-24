@@ -13,7 +13,7 @@ description: 在 WorkBuddy 云端沙箱部署、更新、排查 Glances 5（中�
 - 本仓库 `services/glances/glances.conf`：Web 配置模板（`bind_address=127.0.0.1`、`port=61208`、`webui_allowed_hosts=*`；不设 `url_prefix`）
 - 本仓库 `services/routes.d/glances.conf`：`/glances` → 302 `/glances/`；`/glances/*` 剥离前缀反代到 `GLANCES_HOST:GLANCES_PORT`（`proxy_pass` 带结尾 `/`）
 - 本仓库 `scripts/boot.sh`、`scripts/bootstrap.sh`、`stack.env.example`、`services/services.json`：看护、配置键（`GLANCES_*`）、manual 服务目录
-- 本仓库 `services/homepage/config/services.yaml`：Homepage「沙箱服务」下的 Glances 卡片
+- 本仓库 `services/homepage/config/services.yaml`：Homepage「监控与运维」下的 Glances 卡片
 - 环境文件 `/workspace/etc/glances.env`（600）：`GLANCES_APP_DIR=/workspace/glances`、`GLANCES_PORT=61208`、`GLANCES_BIND=127.0.0.1`、`GLANCES_CONFIG=/workspace/glances/glances.conf`
 - 本地私有记录：`.state/glances/glances-cloud.md`
 
@@ -70,7 +70,7 @@ kill "$(cat "$WB_STATE_DIR/workbench.pid")" 2>/dev/null || true
 python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env start
 
 # 7) Homepage 卡片（仓库模板只在缺失时 seed，线上文件需手动合并）
-# 编辑 /workspace/homepage/config/services.yaml，在「沙箱服务」下加：
+# 编辑 /workspace/homepage/config/services.yaml，在「监控与运维」下加：
 #   - Glances:
 #       href: /glances/
 #       description: 实时系统监控（CPU/内存/进程/网络）

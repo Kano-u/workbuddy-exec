@@ -1,34 +1,22 @@
 ---
-- 沙箱服务:
+- AI 助手与网关:
     - DSH:
         href: /dsh/
         description: DeepSeek harness Web UI
         icon: /icons/dsh.png
+    - Pi Web:
+        href: /pi/
+        description: pi coding agent 的 Web UI
+        icon: /icons/pi-web.png
     - wb2api:
         href: /panel/
         description: WorkBuddy2API 面板
         icon: /icons/wb2api.svg
-        widget:
-          type: customapi
-          url: http://127.0.0.1:3000/panel/api/overview
-          method: GET
-          refreshInterval: 60000
-          display: dynamic-list
-          mappings:
-            items: accounts
-            name: nickname
-            label: credits
-            format: number
-            suffix: 积分
-            target: /panel/
-    - 工作台:
-        href: /workbench/
-        description: 控制面、文件传输与诊断
-        icon: /icons/workbench.svg
-    - 云桌面:
-        href: /desktop/
-        description: Selkies + XFCE 远程桌面（可运行 Electron/浏览器）
-        icon: /icons/desktop.png
+    - magpie:
+        href: /magpie/
+        description: LLM 网关与 Web 管理界面（聚合 wb2api 模型）
+        icon: /icons/magpie.png
+- 文件与网盘:
     - FileBrowser:
         href: /filebrowser/
         description: 文件管理（浏览/上传/下载沙箱文件）
@@ -37,21 +25,25 @@
         href: /openlist/
         description: 网盘聚合与文件列表（挂载移动云盘等存储）
         icon: /icons/openlist.svg
+- 监控与运维:
+    - 工作台:
+        href: /workbench/
+        description: 控制面、文件传输与诊断
+        icon: /icons/workbench.svg
     - Glances:
         href: /glances/
         description: 实时系统监控（CPU/内存/进程/网络）
         icon: /icons/glances.png
-        widget:
-          type: glances
-          url: http://127.0.0.1:61208
-          version: 5
-          metric: cpu
-          refreshInterval: 3000
-          pointsLimit: 20
     - Beszel:
         href: /beszel/
         description: 主机监控
         icon: /icons/beszel.svg
+- 远程桌面:
+    - 云桌面:
+        href: /desktop/
+        description: Selkies + XFCE 远程桌面（可运行 Electron/浏览器）
+        icon: /icons/desktop.png
+- 内容订阅:
     - WeRSS:
         href: /rss/
         description: 微信公众号订阅助手（RSS 订阅源与文章管理）

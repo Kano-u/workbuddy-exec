@@ -17,9 +17,21 @@ hideVersion: true
 disableUpdateCheck: true
 disableIndexing: true
 
-# 分组布局：服务 3 列铺满，书签 4 列一排
+# 分组布局：服务按分组 3 列铺满，书签 4 列一排
 layout:
-  沙箱服务:
+  AI 助手与网关:
+    style: row
+    columns: 3
+  文件与网盘:
+    style: row
+    columns: 3
+  监控与运维:
+    style: row
+    columns: 3
+  远程桌面:
+    style: row
+    columns: 3
+  内容订阅:
     style: row
     columns: 3
   常用工具:
