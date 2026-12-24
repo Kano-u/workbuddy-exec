@@ -10,6 +10,15 @@
 - 拉起：`services/pi-web/start.sh`（`boot.sh` 看护）；构建/更新：`services/pi-web/build.sh`
 - 登录：不设 `PI_WEB_PASSWORD`（与 Glances/Desktop 一致，靠分享网关的 sharecode 鉴权；且工作台网关会用自己的 Bearer 覆盖客户端 `Authorization`，Basic Auth 无法透传）
 
+## 模型（WorkBuddy / wb2api）
+
+- `services/pi-web/models.json`（首次启动 seed 到 `/workspace/pi-web/agent/models.json`，不覆盖已有编辑）配置自定义 provider：
+  - `providers.workbuddy`：`name: WorkBuddy`，`baseUrl: http://127.0.0.1:7863/v1`（沙箱本机 wb2api），`api: openai-completions`
+  - `apiKey`: `!python3 -c "import json; print(json.load(open('/workspace/wb2api/config.json'))['api_key'])"`（命令值，请求时解析，凭据不落入 models.json / 仓库；pi 进程内缓存）
+  - `models`: 由 wb2api `/v1/models` 生成的全部 23 个支持工具调用的聊天模型（`cn:deepseek-v4.1-flash`、`cn:balanced-model`、`cn:fast-model`、`cn:deep-model`、`cn:glm-*`、`cn:kimi-*`、`cn:minimax-*`、`cn:qwen4-max`、`cn:hy4*` 等），带 `contextWindow` / `maxTokens` / `reasoning` / `input: ["text","image"]`，`cost` 为 0（WorkBuddy 按 credits 计费，非 USD）
+- `services/pi-web/settings.json`（seed 到 `/workspace/pi-web/agent/settings.json`）：`defaultProvider=workbuddy`、`defaultModel=cn:deepseek-v4.1-flash`；`defaultThinkingLevel` 用 pi 默认 `medium`
+- 在 Pi Web 里可随时「设置 → 模型」查看/切换 WorkBuddy 模型；新增 wb2api 模型时改云端 `/workspace/pi-web/agent/models.json` 并重新生成模板
+
 ## 子路径适配（fork 补丁：`PI_WEB_BASE_PATH`）
 
 补丁已导出到 `services/pi-web/pi-web-basepath.patch`（相对 fork `kano` 分支 v0.24.1；在新 checkout 上 `git apply` 即可复现）。
@@ -23,6 +32,7 @@
 - `lib/request-security.ts`、`lib/html-preview.ts`、`lib/html-preview-pick-client.ts`、`lib/file-links.ts`：比较路径前先 `stripBasePath`；HTML 预览 URL 返回带前缀路径。
 - `app/manifest.webmanifest/route.ts`、`app/layout.tsx`、`components/PwaRegistration.tsx`、`public/sw.js`：manifest 的 `id`/`start_url`/`scope`/icons、Service Worker 注册与 scope、SW 内缓存/导航/通知 URL 全部按部署前缀生成（SW 从自身 `registration.scope` 推导前缀）。
 - 其余浏览器直接发起的 URL：`hooks/useFileWatch.ts` 的 `getFileApiUrl`、`components/MarkdownBody.tsx` 媒体 src、`components/FileExplorer.tsx` 下载链接、`components/AppShell.tsx` 导出 `window.open`、`components/ProviderIcon.tsx`、`components/FileIcons.tsx`、`lib/favicon-badge.ts`、`lib/file-upload-client.ts`、`app/login/page.tsx`、`components/SettingsPanel.tsx` 登出跳转、`components/ChatWindow.tsx` logo 等均使用 `withBasePath()`。
+- **Next router 防重复前缀（2026-12-24 修复 `/pi` → `/pi/pi`）**：`next/navigation` 的 `router.replace()` 会自动补 `basePath`，所以传给它的地址必须是去掉前缀后的路径。`components/AppShell.tsx`（3 处 `window.location.pathname`）与 `lib/forget-requested-cwd.ts` 改为 `stripBasePath(window.location.pathname)`；否则访问 `/pi` 后一旦同步地址（恢复上次会话/切换项目/侧栏参数），就会跳到 `/pi/pi` 404。相对地址（`?session=...`、`?cwd=...`）本身不受影响。
 
 ## 验证记录（2026-12-24）
 

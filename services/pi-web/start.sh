@@ -62,6 +62,18 @@ except OSError:
 PY
 }
 
+# Seed missing Pi config from templates (never overwrite user edits). models.json
+# adds the WorkBuddy provider (wb2api at 127.0.0.1:7863/v1, key read from its
+# config.json at request time); settings.json picks the startup model.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+mkdir -p "$AGENT_DIR"
+for template in models.json settings.json; do
+  if [[ -f "$SCRIPT_DIR/$template" && ! -e "$AGENT_DIR/$template" ]]; then
+    cp "$SCRIPT_DIR/$template" "$AGENT_DIR/$template"
+    chmod 600 "$AGENT_DIR/$template"
+  fi
+done
+
 if ! port_open; then
   echo "starting pi-web..."
   mkdir -p "$ROOT_DIR" "$AGENT_DIR" "$HOME_DIR"
