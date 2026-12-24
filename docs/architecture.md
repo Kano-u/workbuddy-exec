@@ -23,7 +23,7 @@ wb-connect（通用基础设施）                 wbexec（本仓库，服务�
   │ :3000
   ▼
 nginx（wb-connect 提供，唯一公网端口）
-  ├─ /__exec、/__jobs、/__upload、/__download、/__pack、/__export、/__sync、/__capabilities、/healthz
+  ├─ /__exec、/__upload、/__download、/__capabilities、/healthz
   │                                            → wb-connect wbexec :3101
   ├─ /workbench/                               → 静态工作台页面（wb-connect edge/workbench）
   ├─ /workbench/api/*                          → wbstack workbench-api :3103（只读 JSON）
@@ -90,7 +90,7 @@ nginx（wb-connect 提供，唯一公网端口）
 | `services/routes.d/beszel.conf` | `/beszel` → `/beszel/`、`/beszel/*` 剥离前缀转发到 Beszel hub，支持 Upgrade |
 | `scripts/boot.sh` | 拉起 wb2api/dsh 上游，再调用 `$WB_CONNECT_DIR/bin/wbstack start`；`watch` 模式用于发布 3000 端口保活（30s 周期，配置变化自动热加载） |
 | `scripts/bootstrap.sh` | 安装 nginx（可跳过）、写 `/workspace/etc/wb.env`、构建 wb-connect Go 二进制、调用 boot.sh |
-| `stack.env.example` | 完整配置模板（通用 + 异步任务/上传/导出/同步/工作台/诊断 + dsh/wb2api/Beszel/Homepage/FileBrowser/Glances/Desktop/OpenList/WeRSS/Pi Web） |
+| `stack.env.example` | 完整配置模板（通用 + 上传/操作监控/工作台/诊断 + dsh/wb2api/Beszel/Homepage/FileBrowser/Glances/Desktop/OpenList/WeRSS/Pi Web） |
 
 ## 3. 配置
 
@@ -160,7 +160,7 @@ WEMP_ADMIN_JWT=<长期管理员 JWT>   # 仅云端 wb.env，不入库
 ```
 
 `wb-connect/bin/wbstack` 会用配置里所有 `KEY` 渲染 `ROUTES_DIR/*.conf` 中的 `@@KEY@@` 占位符，再启动 nginx。
-异步任务（`WB_MAX_JOBS`/`WB_JOB_TIMEOUT` 等）、操作监控（`WB_AUDIT_FILE`/`WB_AUDIT_RETENTION`）、上传上限、显式目录导出（`WB_SNAPSHOT_TIMEOUT`）、项目目录同步（`WB_SYNC_TIMEOUT`、`WB_SYNC_RCLONE_CONFIG`）、日志轮转与诊断阈值等可选键见 `stack.env.example`。
+操作监控（`WB_AUDIT_FILE`/`WB_AUDIT_RETENTION`）、上传上限、日志轮转与诊断阈值等可选键见 `stack.env.example`。
 `services/services.json`（schema 2）中的九个服务全部使用 `route.mode=manual`：dsh/wb2api 需要手写路由里的
 自动登录、Authorization 注入与跳转，Beszel 使用 `/beszel/` 子路径与 `AUTO_LOGIN`，Homepage 使用 `/homepage/` 子路径并保留前缀（Next.js `basePath`），FileBrowser 使用 `/filebrowser/` 子路径并保留前缀（`http.baseURL` + `noauth` 免登录），Glances 使用 `/glances/` 子路径并剥离前缀（Glances 5 WebUI 用相对 URL，`glances.conf` 不设 `url_prefix`），Desktop 使用 `/desktop/` 子路径并剥离前缀（Selkies 2.x 客户端从页面 URL 推导前缀，WebSocket `/api/websockets` 相对当前前缀，`--enable-basic-auth=false` 免登录），OpenList 使用 `/openlist/` 子路径并保留前缀（`site_url=/openlist`，分享网关会覆盖客户端 `Authorization`，nginx 无条件注入 admin token 免登录），WeRSS 使用 `/rss/` 子路径并剥离前缀（we-mp-rss 前端 base=/rss/，分享网关覆盖 Authorization，nginx 无条件注入长期管理员 JWT）。`manual` 条目
 只写入 `services-index.json` 供 `/workbench/` 展示，不生成 `rendered-services.d/*.conf`；现有路由与行为不变。
@@ -245,7 +245,7 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env stop
 - 改路由片段/钩子用 `reload`；改 `SANDBOX_HOST`、端口、`WB_EXEC_TOKEN` 等进程环境变量用 `restart`。
 - `wbstack start` 幂等，`boot.sh watch` 每 30s 调用它，配置版本变化时自动热加载并轮转日志。
 - 日志写入 `WB_STATE_DIR/{nginx-access,nginx-error,wbexec,edge,workbench}.log`，按大小轮转。
-- 浏览器工作台：`https://<SANDBOX_HOST>/workbench/`（服务状态、任务/SSE 日志、上传下载、诊断）；
+- 浏览器工作台：`https://<SANDBOX_HOST>/workbench/`（服务状态、操作监控、备份状态、诊断）；
   `workbench-api` 监听 `127.0.0.1:3103`，nginx `/workbench/api/*` 转发，配置版本头带 `X-WB-Config`。
 
 验证配置渲染：
@@ -255,11 +255,8 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env render
 nginx -t -c "$WB_STATE_DIR/nginx.conf"
 ```
 
-控制面 `/__exec`、`/__jobs`、`/__upload`、`/__download`、`/__pack`、`/__export`、`/__sync`、`/__capabilities`、`/healthz` 的 API 与客户端见 wb-connect 仓库：
+控制面 `/__exec`、`/__upload`、`/__download`、`/__capabilities`、`/healthz` 的 API 与客户端见 wb-connect 仓库：
 `client/wbexec.py`、`connect/README.md`、`docs/architecture.md`。远程命令请使用 `client/wbexec.py`
-（自动 gzip+base64 包装绕过 WAF，支持异步任务、上传下载续传、显式目录导出与 rsync/rclone 项目同步）。
-
-- 目录导出（`/__export`）：仅导出显式列出的路径，归档内嵌 `.wb-export/manifest.json` 与 `SHA256SUMS`，旁边生成 `.manifest.json`/`.sha256` sidecar，不覆盖已有输出。
-- 项目同步（`/__sync`）：只同步单个项目目录，支持 `push`/`pull`、本地路径/ssh/rsync daemon/rclone/s3/gs/sftp 地址；默认不删除目标多余文件，失败/超时清理暂存目录。
+（自动 gzip+base64 包装绕过 WAF，支持上传下载续传）。
 
 文档基线：本仓库文档与配置对齐 wb-connect 提交 `e23ed05`（阶段 D1/D2）。下次更新前对比 `git -C D:/2/wb-connect log e23ed05..HEAD`。

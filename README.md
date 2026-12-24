@@ -7,7 +7,7 @@
 公网 https://<SANDBOX_HOST>/...?sharecode=...
   ▼ WorkBuddy 分享网关（鉴权、WAF、Host 改写）
   ▼ wb-connect: nginx :3000（数据面）+ wbexec 控制面 :3101 + edge-helper :3102 + workbench-api :3103
-  ├─ /__exec /__jobs /__upload /__download /__pack /__export /__sync /__capabilities /healthz → wbexec :3101
+  ├─ /__exec /__upload /__download /__capabilities /healthz → wbexec :3101
   ├─ /workbench/、/workbench/api/* → 静态工作台 + 只读 JSON（工作台 API）
   ├─ /dsh/*        → dsh :3080        （services/routes.d/dsh.conf）
   ├─ /beszel/      → Beszel hub :8090 （services/routes.d/beszel.conf）
@@ -156,7 +156,7 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env logs wbexec
 
 `services/services.json` 使用 wb-connect schema 2，八个现有服务（dsh、wb2api、Beszel、Homepage、FileBrowser、Glances、Desktop、OpenList）均以 `route.mode=manual` 登记，路由仍由
 `services/routes.d/*.conf` 提供；清单只用于 `/workbench/` 的服务入口展示，不生成 nginx 配置。
-异步任务、操作监控（`WB_AUDIT_FILE`/`WB_AUDIT_RETENTION`）、文件传输、显式目录导出（`WB_SNAPSHOT_TIMEOUT`）、项目目录同步（`WB_SYNC_TIMEOUT`、`WB_SYNC_RCLONE_CONFIG`）、工作台、日志轮转与诊断的可选配置项见 `stack.env.example`（默认值在 wb-connect）。
+操作监控（`WB_AUDIT_FILE`/`WB_AUDIT_RETENTION`）、文件传输、工作台、日志轮转与诊断的可选配置项见 `stack.env.example`（默认值在 wb-connect）。
 
 ## 验证
 
@@ -171,23 +171,18 @@ python3 "$WB_CONNECT_DIR/bin/wbstack" --config /workspace/etc/wb.env status
 
 ## 调用示例
 
-控制接口由 wb-connect 提供（`/__exec`、`/__jobs`、`/__upload`、`/__download`、`/__pack`、`/__export`、`/__sync`、`/__capabilities`、`/healthz`），客户端在 wb-connect 的 `client/wbexec.py`（自动 gzip+base64 包装命令以绕过 WAF，并处理 Cookie、上传/下载续传、显式目录导出与 rsync/rclone 项目同步）：
+控制接口由 wb-connect 提供（`/__exec`、`/__upload`、`/__download`、`/__capabilities`、`/healthz`），客户端在 wb-connect 的 `client/wbexec.py`（自动 gzip+base64 包装命令以绕过 WAF，并处理 Cookie、上传/下载续传）：
 
 ```bash
 LINK="https://<sandbox>.app.workbuddy.host/?sharecode=XXXX"
 python D:/2/wb-connect/client/wbexec.py --url "$LINK" -- "uname -a && ls -la /workspace"
 python D:/2/wb-connect/client/wbexec.py --url "$LINK" --upload local.tgz --remote /tmp/local.tgz
 python D:/2/wb-connect/client/wbexec.py --url "$LINK" --download /tmp/x.tgz --output local.tgz
-python D:/2/wb-connect/client/wbexec.py --url "$LINK" --export /workspace/project --output project.tar.gz
-python D:/2/wb-connect/client/wbexec.py --url "$LINK" --sync /workspace/project --sync-to /mnt/nas/project
 ```
-
-- `--export`：显式导出目录/文件（`tar.gz`/`tar`/`tar.zst`，内嵌 `.wb-export/manifest.json` 与 `SHA256SUMS`，并下载 `.manifest.json`/`.sha256` sidecar）。
-- `--sync`：`--sync-to` 推送或 `--sync-from` 拉取单个项目目录，底层调用系统 `rsync` 或 `rclone`；支持 `--sync-delete`、`--sync-dry-run`、`--sync-exclude`、`--sync-config`、`--sync-ssh-key`/`--sync-ssh-port`，大目录可加 `--timeout 600`。
 
 文档基线：本仓库文档与配置已对齐 wb-connect 提交 `2ccd1fe`（操作监控 `/__activity` 与工作台「操作监控」面板）；下次更新前先对比 `git -C D:/2/wb-connect log 2ccd1fe..HEAD`。
 
-浏览器访问 `https://<sandbox>.app.workbuddy.host/workbench/` 可使用工作台（服务状态、操作监控、异步任务与 SSE 日志、上传下载、诊断）。长任务可直接调用 `/__jobs`，API 见 `D:/2/wb-connect/connect/README.md`。
+浏览器访问 `https://<sandbox>.app.workbuddy.host/workbench/` 可使用工作台（服务状态、操作监控、备份状态、诊断）。API 见 `D:/2/wb-connect/connect/README.md`。
 
 ## 安全说明
 
