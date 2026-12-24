@@ -126,6 +126,18 @@
       "route": {
         "mode": "manual"
       }
+    },
+    {
+      "name": "magpie",
+      "title": "magpie",
+      "public_paths": [
+        "/magpie/"
+      ],
+      "upstream": "127.0.0.1:3425",
+      "websocket": true,
+      "route": {
+        "mode": "manual"
+      }
     }
   ]
 }

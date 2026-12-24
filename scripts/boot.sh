@@ -12,6 +12,7 @@
 #   rustdesk-server services/rustdesk-server/start.sh -> self-hosted hbbs/hbbr (21116/21117) over EasyTier
 #   apollo-relay services/apollo-relay/start.sh -> wstunnel server for Apollo/Moonlight over the share gateway
 #   pi-web  services/pi-web/start.sh        -> pi coding agent Web UI 127.0.0.1:30141 (public /pi/)
+#   magpie  services/magpie/start.sh        -> magpie LLM gateway 127.0.0.1:3425 (provider workbuddy2api -> wb2api)
 #   backup  /workspace/wb-backup/start.sh   -> daily 03:30 restic backup
 # Reverse proxy + control plane live in wb-connect (WB_CONNECT_DIR).
 set -euo pipefail
@@ -114,6 +115,10 @@ ensure_upstreams() {
   local pi_web_start="$ROOT_DIR/services/pi-web/start.sh"
   if [[ -f "$pi_web_start" ]]; then
     bash "$pi_web_start" || true
+  fi
+  local magpie_start="$ROOT_DIR/services/magpie/start.sh"
+  if [[ -f "$magpie_start" ]]; then
+    bash "$magpie_start" || true
   fi
   if [[ -f /workspace/wb-backup/start.sh ]]; then
     bash /workspace/wb-backup/start.sh || true
